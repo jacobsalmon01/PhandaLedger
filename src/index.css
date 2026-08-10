@@ -10851,6 +10851,46 @@ input[type="number"] { -moz-appearance: textfield; }
   cursor: default;
 }
 
+/* ── Torch flame animation (flicker mode) ── */
+/* Slightly offset durations keep the sway from ever looking like a metronome. */
+
+.bm-light-source--flicker .bm-torch-icon__flame {
+  transform-box: view-box;
+  transform-origin: 50% 43%;
+  animation: bm-flame-sway 1.9s ease-in-out infinite;
+}
+
+.bm-light-source--flicker .bm-torch-icon__core {
+  transform-box: view-box;
+  transform-origin: 50% 42%;
+  animation: bm-flame-sway 1.3s ease-in-out infinite reverse;
+}
+
+.bm-light-source--flicker .bm-torch-icon__glow {
+  animation: bm-glow-breathe 2.3s ease-in-out infinite;
+}
+
+@keyframes bm-flame-sway {
+  0%, 100% { transform: rotate(-2deg) scaleY(0.98); }
+  28%      { transform: rotate(1.6deg) scaleY(1.03); }
+  55%      { transform: rotate(-0.6deg) scaleY(1.0); }
+  80%      { transform: rotate(2.1deg) scaleY(1.02); }
+}
+
+@keyframes bm-glow-breathe {
+  0%, 100% { opacity: 0.78; }
+  35%      { opacity: 1; }
+  70%      { opacity: 0.86; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-light-source--flicker .bm-torch-icon__flame,
+  .bm-light-source--flicker .bm-torch-icon__core,
+  .bm-light-source--flicker .bm-torch-icon__glow {
+    animation: none;
+  }
+}
+
 .bm-viewport--light {
   cursor: crosshair;
 }
@@ -10894,6 +10934,28 @@ input[type="number"] { -moz-appearance: textfield; }
   font-weight: 600;
   color: #d4c9a8;
   letter-spacing: 0.04em;
+}
+
+.bm-light-panel__borders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+
+.bm-light-panel__border-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 0.68rem;
+  color: #d4c9a8;
+}
+
+.bm-light-panel__border-toggle input[type="checkbox"] {
+  accent-color: #ffc040;
+  margin: 0;
+  cursor: pointer;
 }
 
 .bm-light-panel__ambient-row {
@@ -11180,6 +11242,20 @@ input[type="number"] { -moz-appearance: textfield; }
   transition: none;
 }
 
+/* DM-only ghost: token exists but is not broadcast to players */
+.bm-token--hidden {
+  opacity: 0.45;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.6);
+  filter: saturate(0.65);
+}
+
+/* Linked combatant at 0 HP (or dead PC) — fades so the table sees the kill */
+.bm-token--dead {
+  opacity: 0.5;
+  filter: grayscale(0.85);
+}
+
 .bm-token__label {
   font-family: var(--font-display);
   font-weight: 700;
@@ -11196,6 +11272,38 @@ input[type="number"] { -moz-appearance: textfield; }
   z-index: 1;
   line-height: 1;
 }
+
+/* ── Token condition pips ── */
+
+.bm-token__conds {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.bm-token__cond {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  line-height: 1;
+  font-weight: 700;
+  border: 1px solid;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.bm-token__cond--danger  { background: #3a1515; border-color: #6a2222; color: #d46a6a; }
+.bm-token__cond--caution { background: #2a2010; border-color: rgba(200, 164, 78, 0.5); color: var(--hp-wounded); }
+.bm-token__cond--arcane  { background: #0e1a25; border-color: rgba(58, 122, 155, 0.5); color: #74a7d0; }
+.bm-token__cond--more    { background: #1a1712; border-color: var(--border-inner); color: var(--text-dim); }
 
 /* ── Token HP bar ── */
 
@@ -11615,6 +11723,431 @@ input[type="number"] { -moz-appearance: textfield; }
   font-size: 0.66rem;
   color: var(--text-gold);
   letter-spacing: 0.02em;
+}
+
+/* ── Promote-token popover ── */
+
+.bm-promote-menu {
+  width: 214px;
+}
+
+.bm-promote-menu .bm-add-menu__input {
+  margin-top: 2px;
+}
+
+.bm-promote__nums {
+  display: flex;
+  gap: 10px;
+  padding: 7px 0 2px;
+}
+
+.bm-promote__nums label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.bm-promote__all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 6px;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.bm-promote__all input {
+  accent-color: var(--border-gold);
+  margin: 0;
+  cursor: pointer;
+}
+
+.bm-promote__all:has(input:checked) {
+  color: var(--text-gold);
+}
+
+.bm-promote__hint {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-gold);
+  padding-bottom: 6px;
+}
+
+/* ── Scene library menu ── */
+
+.bm-scene-menu {
+  width: 264px;
+}
+
+.bm-add-menu__party-sub {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: var(--text-dim);
+}
+
+/* ── Per-enemy spawn configurator ── */
+
+.bm-npc-row {
+  display: flex;
+  flex-direction: column;
+}
+
+.bm-npc-row--expanded {
+  background: rgba(200, 164, 78, 0.04);
+  box-shadow: inset 2px 0 0 rgba(192, 57, 43, 0.55);
+}
+
+.bm-npc-row__main {
+  display: flex;
+  align-items: stretch;
+}
+
+.bm-npc-row__main .bm-add-menu__party-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bm-npc-row__cfg {
+  flex: 0 0 auto;
+  width: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0.5;
+  transition: opacity 0.12s, color 0.12s;
+}
+
+.bm-npc-row__cfg svg {
+  transition: transform 0.16s ease-out;
+}
+
+.bm-npc-row:hover .bm-npc-row__cfg {
+  opacity: 1;
+}
+
+.bm-npc-row__cfg:hover {
+  color: var(--text-gold);
+}
+
+.bm-npc-row__cfg--open {
+  opacity: 1;
+  color: var(--text-gold);
+}
+
+.bm-npc-row__cfg--open svg {
+  transform: rotate(180deg);
+}
+
+.bm-npc-spawn {
+  padding: 6px 12px 8px 32px;
+  animation: bm-spawn-open 0.16s ease-out;
+}
+
+@keyframes bm-spawn-open {
+  from { opacity: 0; transform: translateY(-3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.bm-npc-spawn__sizes {
+  display: flex;
+  gap: 3px;
+}
+
+.bm-npc-spawn__row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.bm-npc-spawn__hidden {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  background: transparent;
+  border: 1px dashed var(--border-inner);
+  color: var(--text-dim);
+  font-family: var(--font-display);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+
+.bm-npc-spawn__hidden:hover {
+  color: #80c8ff;
+  border-color: rgba(80, 160, 255, 0.35);
+}
+
+.bm-npc-spawn__hidden--on,
+.bm-npc-spawn__hidden--on:hover {
+  color: #80c8ff;
+  border-style: solid;
+  border-color: rgba(80, 160, 255, 0.35);
+  background: rgba(80, 160, 255, 0.1);
+}
+
+.bm-npc-spawn__place {
+  flex: 1 1 auto;
+  height: 22px;
+  background: rgba(200, 164, 78, 0.08);
+  border: 1px solid rgba(200, 164, 78, 0.3);
+  color: var(--text-gold);
+  font-family: var(--font-display);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.bm-npc-spawn__place:hover {
+  background: rgba(200, 164, 78, 0.16);
+  border-color: var(--border-gold);
+}
+
+.bm-scene-empty {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  line-height: 1.45;
+  padding: 4px 0 10px;
+}
+
+.bm-scene-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 8px;
+}
+
+.bm-scene-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.bm-scene-row:hover {
+  background: rgba(200, 164, 78, 0.07);
+  border-color: rgba(200, 164, 78, 0.2);
+}
+
+.bm-scene-row--renaming {
+  cursor: default;
+}
+
+.bm-scene-row__info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bm-scene-row__name {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-gold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-scene-row__meta {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: var(--text-dim);
+}
+
+.bm-scene-row__actions {
+  display: flex;
+  gap: 2px;
+  flex: 0 0 auto;
+  opacity: 0.55;
+  transition: opacity 0.12s;
+}
+
+.bm-scene-row:hover .bm-scene-row__actions,
+.bm-scene-row--renaming .bm-scene-row__actions {
+  opacity: 1;
+}
+
+.bm-scene-row__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+
+.bm-scene-row__btn:hover {
+  color: var(--text-gold);
+  border-color: rgba(200, 164, 78, 0.3);
+  background: rgba(200, 164, 78, 0.08);
+}
+
+.bm-scene-row__btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.bm-scene-row__btn--armed,
+.bm-scene-row__btn--armed:hover {
+  color: #d46a6a;
+  border-color: #6a2222;
+  background: rgba(155, 44, 44, 0.15);
+}
+
+/* Armed confirm shows as explicit text so a half-finished save is obvious */
+.bm-scene-row__btn--confirm {
+  width: auto;
+  padding: 0 8px;
+  font-family: var(--font-display);
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  animation: bm-spawn-open 0.14s ease-out;
+}
+
+.bm-scene-row__flash {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  font-family: var(--font-display);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8cc07a;
+  animation: bm-spawn-open 0.14s ease-out;
+}
+
+.bm-empty__btn--ghost {
+  background: transparent;
+  border-color: var(--border-inner);
+  color: var(--text-dim);
+}
+
+.bm-empty__btn--ghost:hover {
+  color: var(--text-gold);
+  border-color: rgba(200, 164, 78, 0.4);
+}
+
+.bm-scene-io {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px 0;
+  border-top: 1px solid rgba(200, 164, 78, 0.15);
+  margin-top: 2px;
+}
+
+.bm-scene-io__btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 8px;
+  background: transparent;
+  border: 1px solid var(--border-inner);
+  color: var(--text-dim);
+  font-family: var(--font-display);
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.bm-scene-io__btn:hover:not(:disabled) {
+  color: var(--text-gold);
+  border-color: rgba(200, 164, 78, 0.35);
+}
+
+.bm-scene-io__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.bm-scene-io__status {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: var(--text-gold);
+}
+
+.bm-scene-save {
+  flex: 0 0 auto;
+  padding: 8px 12px 0;
+}
+
+.bm-add-menu__place-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Pinned footer row above the Place button — outside the scroll area */
+.bm-add-menu__hidden-toggle {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(200, 164, 78, 0.15);
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.bm-add-menu__hidden-toggle input {
+  accent-color: var(--border-gold);
+  margin: 0;
+  cursor: pointer;
+}
+
+.bm-add-menu__hidden-toggle:has(input:checked) {
+  color: var(--text-gold);
 }
 
 .bm-add-menu__input::placeholder {
@@ -14908,6 +15441,37 @@ body.projector-mode {
 .cb-chip--conc {
   color: var(--hp-temp);
   border-color: #2c5a6b;
+}
+
+/* Timed chips are buttons — click ticks the round counter down */
+.cb-chip--tick {
+  background: none;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.cb-chip--tick:hover {
+  color: #e8c37a;
+  border-color: var(--border-gold);
+}
+
+/* Add/edit-conditions chip + picker anchor */
+.cb-cond-edit {
+  position: relative;
+  display: inline-flex;
+}
+
+.cb-chip--add {
+  background: none;
+  border-style: dashed;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.cb-chip--add:hover {
+  color: var(--text-gold);
+  border-color: var(--border-gold-dim);
 }
 
 .cb-empty {

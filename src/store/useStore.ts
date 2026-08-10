@@ -1,6 +1,7 @@
 import { useSyncExternalStore, useCallback } from 'react';
 import { type Character, createCharacter } from '../types/character';
-import { type InitiativeEntry } from '../types/initiative';
+import { type InitiativeEntry, migrateInitiative } from '../types/initiative';
+import type { ConditionEntry } from '../types/conditions';
 import { type PartyExport } from '../utils/importExport';
 import { spellEntryByName } from '../data/spells';
 import { uuid } from '../utils/uuid';
@@ -81,6 +82,7 @@ function migrateState(parsed: AppState): AppState {
     });
   });
   if (!parsed.initiative) parsed.initiative = [];
+  parsed.initiative = migrateInitiative(parsed.initiative);
   return parsed;
 }
 
@@ -293,7 +295,7 @@ export function useStore() {
     const safeSelectedId = characters.find((c) => c.id === selectedId)
       ? selectedId
       : characters[0]?.id ?? null;
-    setState(() => ({ characters, selectedId: safeSelectedId, initiative: exported.initiative ?? [] }));
+    setState(() => ({ characters, selectedId: safeSelectedId, initiative: migrateInitiative(exported.initiative ?? []) }));
   }, []);
 
   // Merge incoming characters into the existing party.
@@ -338,46 +340,33 @@ export function useStore() {
     setState((prev) => ({ ...prev, initiative: [] }));
   }, []);
 
-  const updateEnemyHp = useCallback((entryId: string, enemyId: string, hp: number) => {
+  const updateNpcHp = useCallback((id: string, hp: number) => {
     setState((prev) => ({
       ...prev,
-      initiative: prev.initiative.map((e) =>
-        e.id === entryId
-          ? { ...e, enemies: e.enemies?.map((en) => en.id === enemyId ? { ...en, hp } : en) }
-          : e
-      ),
+      initiative: prev.initiative.map((e) => e.id === id ? { ...e, hp } : e),
     }));
   }, []);
 
-  const removeEnemy = useCallback((entryId: string, enemyId: string) => {
+  const updateNpcConditions = useCallback((id: string, conditions: ConditionEntry[]) => {
     setState((prev) => ({
       ...prev,
-      initiative: prev.initiative.map((e) =>
-        e.id === entryId
-          ? { ...e, enemies: e.enemies?.filter((en) => en.id !== enemyId) }
-          : e
-      ),
+      initiative: prev.initiative.map((e) => e.id === id ? { ...e, conditions } : e),
     }));
   }, []);
 
-  const addEnemy = useCallback((entryId: string, maxHp: number) => {
+  /** Swap the NPC side of the roster (scene load); PC entries are untouched. */
+  const replaceNpcEntries = useCallback((npcs: InitiativeEntry[]) => {
     setState((prev) => ({
       ...prev,
-      initiative: prev.initiative.map((e) =>
-        e.id === entryId
-          ? { ...e, enemies: [...(e.enemies ?? []), { id: uuid(), hp: maxHp, maxHp }] }
-          : e
-      ),
+      initiative: [...prev.initiative.filter((e) => e.type === 'pc'), ...npcs],
     }));
   }, []);
 
-  const clearDeadEnemies = useCallback((entryId: string) => {
+  const clearDeadNpcs = useCallback(() => {
     setState((prev) => ({
       ...prev,
-      initiative: prev.initiative.map((e) =>
-        e.id === entryId
-          ? { ...e, enemies: e.enemies?.filter((en) => en.hp > 0) }
-          : e
+      initiative: prev.initiative.filter(
+        (e) => !(e.type === 'npc' && (e.maxHp ?? 0) > 0 && (e.hp ?? 0) <= 0),
       ),
     }));
   }, []);
@@ -426,9 +415,9 @@ export function useStore() {
     removeInitiativeEntry,
     updateInitiativeEntry,
     clearInitiative,
-    updateEnemyHp,
-    removeEnemy,
-    addEnemy,
-    clearDeadEnemies,
+    updateNpcHp,
+    updateNpcConditions,
+    replaceNpcEntries,
+    clearDeadNpcs,
   };
 }

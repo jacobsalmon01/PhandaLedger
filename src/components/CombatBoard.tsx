@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useStore } from '../store/useStore';
 import { useCombatUi, combatUi, advanceTurn } from '../store/useCombatUi';
-import type { InitiativeEntry } from '../types/initiative';
+import { npcNameSeries, type InitiativeEntry } from '../types/initiative';
 import type { Character } from '../types/character';
 import { getConditionDef } from '../types/conditions';
+import { ConditionPicker } from './ConditionPicker';
 import { NumericInput } from './NumericInput';
 import { uuid } from '../utils/uuid';
 
@@ -13,8 +14,15 @@ function hpClassFor(pct: number): string {
   return '';
 }
 
-/** Condition chips, shared shape with the sidebar tracker. */
-function ConditionChips({ conditions }: { conditions: Character['conditions'] }) {
+/** Condition chips, shared shape with the sidebar tracker. Chips with a round
+ *  timer become click-to-tick buttons when an onTick handler is provided. */
+function ConditionChips({
+  conditions,
+  onTick,
+}: {
+  conditions: Character['conditions'];
+  onTick?: (name: string) => void;
+}) {
   return (
     <>
       {conditions.map((cEntry) => {
@@ -23,9 +31,22 @@ function ConditionChips({ conditions }: { conditions: Character['conditions'] })
         const isExh = cEntry.name.startsWith('Exhaustion ');
         const label = isExh ? `EXH${cEntry.name.split(' ')[1]}` : def.abbr;
         const title = cEntry.rounds !== undefined ? `${cEntry.name} (${cEntry.rounds} rnd)` : cEntry.name;
+        const text = `${label}${cEntry.rounds !== undefined ? `·${cEntry.rounds}` : ''}`;
+        if (onTick && cEntry.rounds !== undefined) {
+          return (
+            <button
+              key={cEntry.name}
+              className="cb-chip cb-chip--cond cb-chip--tick"
+              title={`${title} — click to tick down a round`}
+              onClick={() => onTick(cEntry.name)}
+            >
+              {text}
+            </button>
+          );
+        }
         return (
           <span key={cEntry.name} className="cb-chip cb-chip--cond" title={title}>
-            {label}{cEntry.rounds !== undefined ? `·${cEntry.rounds}` : ''}
+            {text}
           </span>
         );
       })}
@@ -40,13 +61,15 @@ export function CombatBoard() {
     updateInitiativeEntry,
     removeInitiativeEntry,
     updateCharacter,
-    updateEnemyHp,
-    removeEnemy,
-    addEnemy,
-    clearDeadEnemies,
+    updateNpcHp,
+    updateNpcConditions,
+    clearDeadNpcs,
     addInitiativeEntry,
   } = useStore();
   const { activeId, round, boardOpen } = useCombatUi();
+
+  // Which card has the condition picker open (initiative entry id).
+  const [condPickerFor, setCondPickerFor] = useState<string | null>(null);
 
   // Reinforcement (add-enemy) form, footer.
   const [npcName, setNpcName] = useState('');
@@ -120,16 +143,39 @@ export function CombatBoard() {
     setPcId('');
   }
 
+  /** Tick down one round on a timed condition list; drop entries that hit 0. */
+  function tickConditions(conditions: Character['conditions'], name: string) {
+    return conditions
+      .map((e) => e.name === name ? { ...e, rounds: Math.max(0, (e.rounds ?? 1) - 1) } : e)
+      .filter((e) => e.name !== name || (e.rounds ?? 1) > 0);
+  }
+
+  function tickPcCondition(chId: string, name: string) {
+    updateCharacter(chId, (c) => ({ ...c, conditions: tickConditions(c.conditions, name) }));
+  }
+
+  function tickNpcCondition(entry: InitiativeEntry, name: string) {
+    updateNpcConditions(entry.id, tickConditions(entry.conditions ?? [], name));
+  }
+
   function addReinforcement() {
     const name = npcName.trim();
     if (!name) return;
     const init = parseInt(npcInit, 10) || 0;
     const count = Math.max(1, parseInt(npcCount, 10) || 1);
     const maxHp = parseInt(npcMaxHp, 10) || 0;
-    const enemies = maxHp > 0
-      ? Array.from({ length: count }, () => ({ id: uuid(), hp: maxHp, maxHp }))
-      : undefined;
-    addInitiativeEntry({ id: uuid(), name, initiative: init, type: 'npc', enemies });
+
+    // Auto-number "Name 1..n" so every creature is individually identifiable.
+    const names = npcNameSeries(initiative, name, count);
+    for (const entryName of names) {
+      addInitiativeEntry({
+        id: uuid(),
+        name: entryName,
+        initiative: init,
+        type: 'npc',
+        ...(maxHp > 0 ? { hp: maxHp, maxHp } : {}),
+      });
+    }
     setNpcName('');
     setNpcInit('');
     setNpcCount('');
@@ -175,6 +221,21 @@ export function CombatBoard() {
               {activeId === null ? 'Start Combat' : '▶ Next Turn'}
               <span className="cb-btn__key">Space</span>
             </button>
+            {(() => {
+              const deadNpcs = initiative.filter(
+                (e) => e.type === 'npc' && (e.maxHp ?? 0) > 0 && (e.hp ?? 0) <= 0,
+              ).length;
+              if (deadNpcs === 0) return null;
+              return (
+                <button
+                  className="cb-btn"
+                  onClick={() => clearDeadNpcs()}
+                  title="Remove all dead NPCs from the roster"
+                >
+                  ⊗ Clear Dead ({deadNpcs})
+                </button>
+              );
+            })()}
             <button
               className="cb-btn cb-btn--end"
               onClick={() => combatUi.endCombat()}
@@ -198,13 +259,9 @@ export function CombatBoard() {
                 ? characters.find((c) => c.id === entry.characterId)
                 : undefined;
               const concSpell = ch?.spells?.find((s) => s.active && s.concentration);
-              const conditions = ch?.conditions ?? [];
-              const enemies = entry.enemies;
-              const aliveEnemies = enemies?.filter((e) => e.hp > 0) ?? [];
-              const aliveCount = aliveEnemies.length;
-              const totalCount = enemies?.length ?? 0;
-              const deadCount = totalCount - aliveCount;
-              const wiped = enemies && aliveCount === 0;
+              const conditions = ch ? ch.conditions : entry.conditions ?? [];
+              const npcHasHp = !ch && entry.maxHp !== undefined && entry.maxHp > 0;
+              const npcDead = npcHasHp && (entry.hp ?? 0) <= 0;
 
               return (
                 <div
@@ -213,7 +270,7 @@ export function CombatBoard() {
                     'cb-card' +
                     (entry.type === 'npc' ? ' cb-card--npc' : ' cb-card--pc') +
                     (isActive ? ' cb-card--active' : '') +
-                    (wiped ? ' cb-card--wiped' : '') +
+                    (npcDead ? ' cb-card--wiped' : '') +
                     (ch?.dead ? ' cb-card--dead' : '')
                   }
                   onClick={() => combatUi.setActiveId(entry.id)}
@@ -231,10 +288,8 @@ export function CombatBoard() {
                   <div className="cb-card__body">
                     <div className="cb-card__namerow">
                       <span className="cb-card__name">{displayName(entry)}</span>
-                      {enemies ? (
-                        <span className={`cb-card__tag${wiped ? ' cb-card__tag--wipe' : ''}`}>
-                          {aliveCount}/{totalCount}
-                        </span>
+                      {npcDead ? (
+                        <span className="cb-card__tag cb-card__tag--wipe">☠</span>
                       ) : (
                         <span className="cb-card__tag cb-card__tag--role">
                           {entry.type === 'pc' ? 'PC' : 'NPC'}
@@ -258,13 +313,14 @@ export function CombatBoard() {
                       <div className="cb-pc-hp" onClick={(e) => e.stopPropagation()}>
                         <button
                           className="cb-hp-step"
-                          title="−1 HP"
-                          onClick={() =>
+                          title="−1 HP (Shift: −5)"
+                          onClick={(e) => {
+                            const step = e.shiftKey ? 5 : 1;
                             updateCharacter(ch.id, (c) => ({
                               ...c,
-                              hp: { ...c.hp, current: Math.max(0, c.hp.current - 1) },
-                            }))
-                          }
+                              hp: { ...c.hp, current: Math.max(0, c.hp.current - step) },
+                            }));
+                          }}
                         >
                           −
                         </button>
@@ -276,13 +332,14 @@ export function CombatBoard() {
                         </div>
                         <button
                           className="cb-hp-step"
-                          title="+1 HP"
-                          onClick={() =>
+                          title="+1 HP (Shift: +5)"
+                          onClick={(e) => {
+                            const step = e.shiftKey ? 5 : 1;
                             updateCharacter(ch.id, (c) => ({
                               ...c,
-                              hp: { ...c.hp, current: Math.min(c.hp.max, c.hp.current + 1) },
-                            }))
-                          }
+                              hp: { ...c.hp, current: Math.min(c.hp.max, c.hp.current + step) },
+                            }));
+                          }}
                         >
                           +
                         </button>
@@ -304,78 +361,70 @@ export function CombatBoard() {
                       </div>
                     )}
 
-                    {/* Enemy group — editable HP chips */}
-                    {enemies && enemies.length > 0 && (
-                      <div className="cb-enemies" onClick={(e) => e.stopPropagation()}>
-                        {aliveEnemies.map((en) => {
-                          const pct = en.maxHp > 0 ? en.hp / en.maxHp : 0;
-                          const origIdx = enemies.indexOf(en);
-                          return (
-                            <div key={en.id} className={`cb-enemy ${hpClassFor(pct)}`}>
-                              <span className="cb-enemy__num">#{origIdx + 1}</span>
-                              <button
-                                className="cb-hp-step"
-                                title="−1 HP"
-                                onClick={() => updateEnemyHp(entry.id, en.id, Math.max(0, en.hp - 1))}
-                              >
-                                −
-                              </button>
-                              <NumericInput
-                                className="cb-enemy__hp"
-                                value={en.hp}
-                                fallback={0}
-                                onCommit={(v) => updateEnemyHp(entry.id, en.id, Math.max(0, Math.min(en.maxHp, v)))}
-                              />
-                              <span className="cb-enemy__max">/{en.maxHp}</span>
-                              <button
-                                className="cb-hp-step"
-                                title="+1 HP"
-                                onClick={() => updateEnemyHp(entry.id, en.id, Math.min(en.maxHp, en.hp + 1))}
-                              >
-                                +
-                              </button>
-                              <div className="cb-enemy__track">
-                                <div className="cb-enemy__fill" style={{ width: `${Math.round(pct * 100)}%` }} />
-                              </div>
-                              <button
-                                className="cb-enemy__x"
-                                title="Remove this one"
-                                onClick={() => removeEnemy(entry.id, en.id)}
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          );
-                        })}
-                        {deadCount > 0 && (
-                          <button
-                            className="cb-enemy cb-enemy--dead"
-                            title="Clear all dead"
-                            onClick={() => clearDeadEnemies(entry.id)}
-                          >
-                            ⊗ {deadCount}
-                          </button>
-                        )}
+                    {/* NPC HP — same bar as PCs, tracked on the initiative entry */}
+                    {npcHasHp && (
+                      <div className="cb-pc-hp" onClick={(e) => e.stopPropagation()}>
                         <button
-                          className="cb-enemy cb-enemy--add"
-                          title="Add one more"
-                          onClick={() => addEnemy(entry.id, enemies[0]?.maxHp ?? 1)}
+                          className="cb-hp-step"
+                          title="−1 HP (Shift: −5)"
+                          onClick={(e) => updateNpcHp(entry.id, Math.max(0, (entry.hp ?? 0) - (e.shiftKey ? 5 : 1)))}
+                        >
+                          −
+                        </button>
+                        <div className="cb-hp-track">
+                          <div
+                            className={`cb-hp-fill ${hpClassFor((entry.hp ?? 0) / entry.maxHp!)}`}
+                            style={{ width: `${Math.round(((entry.hp ?? 0) / entry.maxHp!) * 100)}%` }}
+                          />
+                        </div>
+                        <button
+                          className="cb-hp-step"
+                          title="+1 HP (Shift: +5)"
+                          onClick={(e) => updateNpcHp(entry.id, Math.min(entry.maxHp!, (entry.hp ?? 0) + (e.shiftKey ? 5 : 1)))}
                         >
                           +
                         </button>
+                        <span className="cb-hp-num">
+                          <NumericInput
+                            className="cb-hp-input"
+                            value={entry.hp ?? 0}
+                            fallback={0}
+                            onCommit={(v) => updateNpcHp(entry.id, Math.max(0, Math.min(entry.maxHp!, v)))}
+                          />
+                          /{entry.maxHp}
+                        </span>
                       </div>
                     )}
 
-                    {(conditions.length > 0 || concSpell) && (
-                      <div className="cb-card__chips">
-                        <ConditionChips conditions={conditions} />
-                        {concSpell && (
-                          <span className="cb-chip cb-chip--conc" title={`Concentrating: ${concSpell.name}`}>
-                            ◎ {concSpell.name}
-                          </span>
+                    <div className="cb-card__chips" onClick={(e) => e.stopPropagation()}>
+                      <ConditionChips
+                        conditions={conditions}
+                        onTick={(name) => ch ? tickPcCondition(ch.id, name) : tickNpcCondition(entry, name)}
+                      />
+                      {concSpell && (
+                        <span className="cb-chip cb-chip--conc" title={`Concentrating: ${concSpell.name}`}>
+                          ◎ {concSpell.name}
+                        </span>
+                      )}
+                      <div className="cb-cond-edit">
+                        <button
+                          className="cb-chip cb-chip--add"
+                          title="Add / remove conditions"
+                          onClick={() => setCondPickerFor(condPickerFor === entry.id ? null : entry.id)}
+                        >
+                          {conditions.length === 0 ? '+ Condition' : '✎'}
+                        </button>
+                        {condPickerFor === entry.id && (
+                          <ConditionPicker
+                            conditions={conditions}
+                            onChange={(next) => ch
+                              ? updateCharacter(ch.id, (c) => ({ ...c, conditions: next }))
+                              : updateNpcConditions(entry.id, next)}
+                            onClose={() => setCondPickerFor(null)}
+                          />
                         )}
                       </div>
-                    )}
+                    </div>
                   </div>
                 </div>
               );

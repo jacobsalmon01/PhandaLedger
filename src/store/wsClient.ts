@@ -58,7 +58,13 @@ const battleMapImageListeners = new Set<AnyFn<string>>();
 const battleMapClearListeners = new Set<() => void>();
 
 // Projector viewport listeners
-export type ProjectorViewport = { zoom: number; centerWorldX: number; centerWorldY: number; selectedTokenId?: string | null };
+/** A full projector viewport frame. */
+export type ProjectorViewportFrame = { zoom: number; centerWorldX: number; centerWorldY: number; selectedTokenId?: string | null };
+/**
+ * Wire format: a full frame, or a selection-only update (viewport fields
+ * omitted) that changes the darkvision token without moving the projector view.
+ */
+export type ProjectorViewport = Partial<ProjectorViewportFrame>;
 const projectorViewportListeners = new Set<AnyFn<ProjectorViewport>>();
 
 function setStatus(s: WsStatus) {

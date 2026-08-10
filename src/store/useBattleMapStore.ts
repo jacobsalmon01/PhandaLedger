@@ -1,6 +1,8 @@
 import { useSyncExternalStore, useCallback } from 'react';
 import type { MapToken, MapTemplate, AmbientLightLevel, MapLightSource } from '../types/battlemap';
+import type { InitiativeEntry } from '../types/initiative';
 import { uuid } from '../utils/uuid';
+import { stripHiddenTokens } from '../utils/battlemapVisibility';
 import {
   isPlayerMode,
   isProjectorMode,
@@ -40,6 +42,9 @@ interface BattleMapState {
   ambientLightCells: string[];   // "col,row:level" format
   lightSources: MapLightSource[];
   lightMaskCells: string[];      // "col,row" keys where light sources are blocked
+  lightBordersDm: boolean;       // dashed radius outlines on the DM view
+  lightBordersPlayer: boolean;   // dashed radius outlines on player/projector views
+  lightFlicker: boolean;         // animate the torch markers' flames (light radii stay static)
   _imgScale: number;             // player-side image downscale ratio (1 = no scaling)
 }
 
@@ -60,6 +65,9 @@ const DEFAULTS: BattleMapState = {
   ambientLightCells: [],
   lightSources: [],
   lightMaskCells: [],
+  lightBordersDm: true,
+  lightBordersPlayer: true,
+  lightFlicker: true,
   _imgScale: 1,
 };
 
@@ -99,8 +107,17 @@ const listeners = new Set<() => void>();
 function emit() { listeners.forEach((l) => l()); }
 
 function metaOnly() {
-  const { tokens, templates, gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor, fogEnabled, fogRevealed, pendingMove, lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells } = state;
-  return { tokens, templates, gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor, fogEnabled, fogRevealed, pendingMove, lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells };
+  const { tokens, templates, gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor, fogEnabled, fogRevealed, pendingMove, lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, lightBordersDm, lightBordersPlayer, lightFlicker } = state;
+  return { tokens, templates, gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor, fogEnabled, fogRevealed, pendingMove, lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, lightBordersDm, lightBordersPlayer, lightFlicker };
+}
+
+/**
+ * What players are allowed to see. Hidden tokens are stripped here, at the
+ * broadcast boundary — they must never reach player devices, not merely be
+ * skipped at render time. Persistence and export use metaOnly() and keep them.
+ */
+function playerVisibleMeta() {
+  return stripHiddenTokens(metaOnly());
 }
 
 /** Same as metaOnly but without transient fields — used for localStorage persistence. */
@@ -120,17 +137,36 @@ function persist() {
 
 const DB_NAME = 'phandaLedger';
 const IMG_STORE = 'battleMapImages';
+const SCENE_STORE = 'battleMapScenes';
 
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       if (!req.result.objectStoreNames.contains(IMG_STORE)) {
         req.result.createObjectStore(IMG_STORE);
       }
+      if (!req.result.objectStoreNames.contains(SCENE_STORE)) {
+        req.result.createObjectStore(SCENE_STORE);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
+  });
+}
+
+function idbReq<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbTxDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -180,7 +216,7 @@ if (!isPlayerMode) {
   });
 
   // Queue initial metadata broadcast
-  broadcastBattleMap(metaOnly());
+  broadcastBattleMap(playerVisibleMeta());
 }
 
 // ── Player WS listeners ──────────────────────────────────────────────────────
@@ -224,7 +260,7 @@ function subscribe(l: () => void) {
 
 function _broadcastMeta() {
   if (isPlayerMode) return;
-  broadcastBattleMap(metaOnly());
+  broadcastBattleMap(playerVisibleMeta());
 }
 
 function _setMapImage(dataUrl: string) {
@@ -422,6 +458,14 @@ function _unmaskLight(cells: string[]) {
   emit();
 }
 
+function _setLightBorders(updates: Partial<Pick<BattleMapState, 'lightBordersDm' | 'lightBordersPlayer' | 'lightFlicker'>>) {
+  if (isPlayerMode) return;
+  state = { ...state, ...updates };
+  persist();
+  _broadcastMeta();
+  emit();
+}
+
 function _setPendingMove(move: PendingMove | null) {
   if (isPlayerMode) return;
   state = { ...state, pendingMove: move };
@@ -455,6 +499,237 @@ export function loadBattleMapExport(data: BattleMapExport) {
   emit();
 }
 
+// ── Scene library ────────────────────────────────────────────────────────────
+// DM-local named snapshots of the full battlemap (meta + image) plus the NPC
+// side of the combat roster, stored in IndexedDB so a multi-floor dungeon can
+// be prepped ahead and swapped live. NPC entries ride along because map tokens
+// link to them by id — a scene's tokens must come back with their combatants.
+// PC entries are global and never scene-bound. Scenes are never broadcast or
+// included in party import/export; loading one replaces the live battlemap
+// wholesale and syncs to players via the normal broadcast paths (hidden tokens
+// stripped as usual).
+
+export interface SceneSummary {
+  id: string;
+  name: string;
+  savedAt: number;
+  tokenCount: number;
+  npcCount: number;
+}
+
+interface SceneRecord {
+  id: string;
+  name: string;
+  savedAt: number;
+  meta: ReturnType<typeof persistable>;
+  npcInitiative?: InitiativeEntry[]; // absent on scenes saved before roster coupling
+}
+
+const sceneImgKey = (id: string) => `scene:${id}`;
+
+function toSummary(rec: SceneRecord): SceneSummary {
+  return {
+    id: rec.id,
+    name: rec.name,
+    savedAt: rec.savedAt,
+    tokenCount: rec.meta.tokens.length,
+    npcCount: rec.npcInitiative?.length ?? 0,
+  };
+}
+
+export async function listScenes(): Promise<SceneSummary[]> {
+  try {
+    const db = await openDB();
+    const recs = await idbReq<SceneRecord[]>(
+      db.transaction(SCENE_STORE, 'readonly').objectStore(SCENE_STORE).getAll(),
+    );
+    return recs
+      .map(toSummary)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  } catch {
+    return [];
+  }
+}
+
+/** Snapshot the current battlemap + NPC roster as a new scene. Requires a map image. */
+export async function saveSceneAs(name: string, npcInitiative: InitiativeEntry[]): Promise<SceneSummary | null> {
+  if (isPlayerMode || !state.mapImage) return null;
+  const rec: SceneRecord = { id: uuid(), name, savedAt: Date.now(), meta: persistable(), npcInitiative };
+  try {
+    const db = await openDB();
+    const tx = db.transaction([SCENE_STORE, IMG_STORE], 'readwrite');
+    tx.objectStore(SCENE_STORE).put(rec, rec.id);
+    tx.objectStore(IMG_STORE).put(state.mapImage, sceneImgKey(rec.id));
+    await idbTxDone(tx);
+    return toSummary(rec);
+  } catch {
+    return null;
+  }
+}
+
+/** Replace a saved scene's contents with the current battlemap state + NPC roster. */
+export async function overwriteScene(id: string, npcInitiative: InitiativeEntry[]): Promise<boolean> {
+  if (isPlayerMode || !state.mapImage) return false;
+  try {
+    const db = await openDB();
+    const existing = await idbReq<SceneRecord | undefined>(
+      db.transaction(SCENE_STORE, 'readonly').objectStore(SCENE_STORE).get(id),
+    );
+    if (!existing) return false;
+    const rec: SceneRecord = { ...existing, savedAt: Date.now(), meta: persistable(), npcInitiative };
+    const tx = db.transaction([SCENE_STORE, IMG_STORE], 'readwrite');
+    tx.objectStore(SCENE_STORE).put(rec, id);
+    tx.objectStore(IMG_STORE).put(state.mapImage, sceneImgKey(id));
+    await idbTxDone(tx);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function renameScene(id: string, name: string): Promise<boolean> {
+  try {
+    const db = await openDB();
+    const existing = await idbReq<SceneRecord | undefined>(
+      db.transaction(SCENE_STORE, 'readonly').objectStore(SCENE_STORE).get(id),
+    );
+    if (!existing) return false;
+    const tx = db.transaction(SCENE_STORE, 'readwrite');
+    tx.objectStore(SCENE_STORE).put({ ...existing, name }, id);
+    await idbTxDone(tx);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteScene(id: string): Promise<boolean> {
+  try {
+    const db = await openDB();
+    const tx = db.transaction([SCENE_STORE, IMG_STORE], 'readwrite');
+    tx.objectStore(SCENE_STORE).delete(id);
+    tx.objectStore(IMG_STORE).delete(sceneImgKey(id));
+    await idbTxDone(tx);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Swap the live battlemap for a saved scene (meta + image together, bypassing
+ * the fog/lighting reset that a plain image upload performs) and broadcast.
+ * Returns the scene's NPC roster for the caller to apply to the initiative
+ * store (null for pre-coupling scenes, which leave the roster alone).
+ */
+export async function loadScene(id: string): Promise<{ npcInitiative: InitiativeEntry[] | null } | null> {
+  if (isPlayerMode) return null;
+  try {
+    const db = await openDB();
+    const rec = await idbReq<SceneRecord | undefined>(
+      db.transaction(SCENE_STORE, 'readonly').objectStore(SCENE_STORE).get(id),
+    );
+    if (!rec) return null;
+    const img = await idbReq<string | undefined>(
+      db.transaction(IMG_STORE, 'readonly').objectStore(IMG_STORE).get(sceneImgKey(id)),
+    );
+    state = { ...DEFAULTS, ...rec.meta, mapImage: img ?? null };
+    persist();
+    if (img) {
+      saveImage(img);
+      broadcastBattleMapImage(img);
+    }
+    _broadcastMeta();
+    emit();
+    return { npcInitiative: rec.npcInitiative ?? null };
+  } catch {
+    return null;
+  }
+}
+
+// ── Scene library file export / import ───────────────────────────────────────
+// Scenes are device-local (IndexedDB); this is how they travel between
+// machines. The file embeds each scene's map image as a data URL, so importing
+// on a fresh computer restores maps, layouts, and enemy rosters in one step.
+
+export interface SceneLibraryExport {
+  app: 'PhandaLedger';
+  kind: 'scene-library';
+  version: 1;
+  exportedAt: string;
+  scenes: Array<{
+    id: string;
+    name: string;
+    savedAt: number;
+    meta: ReturnType<typeof persistable>;
+    npcInitiative?: InitiativeEntry[];
+    image: string | null;
+  }>;
+}
+
+export async function exportSceneLibrary(): Promise<SceneLibraryExport | null> {
+  try {
+    const db = await openDB();
+    const recs = await idbReq<SceneRecord[]>(
+      db.transaction(SCENE_STORE, 'readonly').objectStore(SCENE_STORE).getAll(),
+    );
+    const scenes: SceneLibraryExport['scenes'] = [];
+    for (const rec of recs) {
+      const img = await idbReq<string | undefined>(
+        db.transaction(IMG_STORE, 'readonly').objectStore(IMG_STORE).get(sceneImgKey(rec.id)),
+      );
+      scenes.push({
+        id: rec.id,
+        name: rec.name,
+        savedAt: rec.savedAt,
+        meta: rec.meta,
+        npcInitiative: rec.npcInitiative,
+        image: img ?? null,
+      });
+    }
+    scenes.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    return { app: 'PhandaLedger', kind: 'scene-library', version: 1, exportedAt: new Date().toISOString(), scenes };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Merge a scene-library file into the local library. Scenes with the same id
+ * update in place (re-importing a newer file syncs, not duplicates); new ids
+ * are added. Returns the number imported, or -1 for an unrecognized file.
+ */
+export async function importSceneLibrary(data: unknown): Promise<number> {
+  if (isPlayerMode) return -1;
+  const obj = data as Partial<SceneLibraryExport> | null;
+  if (!obj || obj.kind !== 'scene-library' || !Array.isArray(obj.scenes)) return -1;
+  const valid = obj.scenes.filter((s): s is SceneLibraryExport['scenes'][number] =>
+    !!s && typeof s.id === 'string' && typeof s.name === 'string' &&
+    !!s.meta && typeof s.meta === 'object' && Array.isArray((s.meta as { tokens?: unknown }).tokens));
+  if (valid.length === 0) return 0;
+  try {
+    const db = await openDB();
+    const tx = db.transaction([SCENE_STORE, IMG_STORE], 'readwrite');
+    for (const s of valid) {
+      const rec: SceneRecord = {
+        id: s.id,
+        name: s.name,
+        savedAt: typeof s.savedAt === 'number' ? s.savedAt : Date.now(),
+        meta: { ...DEFAULTS, ...s.meta },
+        npcInitiative: Array.isArray(s.npcInitiative) ? s.npcInitiative : undefined,
+      };
+      tx.objectStore(SCENE_STORE).put(rec, s.id);
+      if (typeof s.image === 'string' && s.image) {
+        tx.objectStore(IMG_STORE).put(s.image, sceneImgKey(s.id));
+      }
+    }
+    await idbTxDone(tx);
+    return valid.length;
+  } catch {
+    return -1;
+  }
+}
+
 // ── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useBattleMapStore() {
@@ -478,6 +753,9 @@ export function useBattleMapStore() {
     ambientLightCells: snap.ambientLightCells,
     lightSources: snap.lightSources,
     lightMaskCells: snap.lightMaskCells,
+    lightBordersDm: snap.lightBordersDm,
+    lightBordersPlayer: snap.lightBordersPlayer,
+    lightFlicker: snap.lightFlicker,
     imgScale: s,
     setMapImage:      useCallback((url: string) => _setMapImage(url), []),
     addToken:         useCallback((t: Omit<MapToken, 'id'>) => _addToken(t), []),
@@ -503,5 +781,6 @@ export function useBattleMapStore() {
     removeLightSource:   useCallback((id: string) => _removeLightSource(id), []),
     maskLight:           useCallback((cells: string[]) => _maskLight(cells), []),
     unmaskLight:         useCallback((cells: string[]) => _unmaskLight(cells), []),
+    setLightBorders:     useCallback((u: Parameters<typeof _setLightBorders>[0]) => _setLightBorders(u), []),
   };
 }

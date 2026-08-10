@@ -5,7 +5,9 @@ export interface MapToken {
   col: number;
   row: number;
   size: number; // grid squares: 0.5 = Tiny, 1 = Small/Medium, 2 = Large, 3 = Huge, 4 = Gargantuan
-  characterId?: string;
+  characterId?: string;        // PC tokens: links to Character.id
+  initiativeEntryId?: string;  // NPC tokens: links to InitiativeEntry.id for HP/conditions
+  hidden?: boolean; // DM-only: stripped from the player broadcast, never sent over WS
 }
 
 export interface MapTemplate {

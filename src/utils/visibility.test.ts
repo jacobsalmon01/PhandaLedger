@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { wallSegments, visibilityPolygon, pointInPolygon, originInWall } from './visibility';
+import { wallSegments, visibilityPolygon, pointInPolygon, originInWall, polylineSegments, simplifyPolyline } from './visibility';
 
 const GRID = { cellSize: 10, offsetX: 0, offsetY: 0 };
 
@@ -18,6 +18,63 @@ describe('wallSegments', () => {
   it('skips cells far outside the light radius', () => {
     const segs = wallSegments(['50,50'], GRID, { x: 5, y: 5 }, 100);
     expect(segs).toHaveLength(0);
+  });
+});
+
+describe('polylineSegments', () => {
+  it('turns a polyline into consecutive segments', () => {
+    const segs = polylineSegments(
+      [{ points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }],
+      { x: 5, y: 5 }, 100,
+    );
+    expect(segs).toHaveLength(2);
+    expect(segs[0]).toEqual({ x1: 0, y1: 0, x2: 10, y2: 0 });
+  });
+
+  it('culls segments beyond the light radius', () => {
+    const segs = polylineSegments(
+      [{ points: [{ x: 500, y: 500 }, { x: 510, y: 500 }] }],
+      { x: 0, y: 0 }, 100,
+    );
+    expect(segs).toHaveLength(0);
+  });
+
+  it('a diagonal wall blocks light behind it', () => {
+    // Diagonal wall from (30,0) to (60,30); light at (10,10)
+    const segs = polylineSegments(
+      [{ points: [{ x: 30, y: 0 }, { x: 60, y: 30 }] }],
+      { x: 10, y: 10 }, 300,
+    );
+    const poly = visibilityPolygon({ x: 10, y: 10 }, 300, segs)!;
+    expect(pointInPolygon({ x: 60, y: 10 }, poly)).toBe(false); // behind the diagonal
+    expect(pointInPolygon({ x: 20, y: 40 }, poly)).toBe(true);  // below it, clear line
+  });
+});
+
+describe('simplifyPolyline', () => {
+  it('collapses collinear points', () => {
+    const pts = [{ x: 0, y: 0 }, { x: 5, y: 0.1 }, { x: 10, y: 0 }, { x: 15, y: -0.1 }, { x: 20, y: 0 }];
+    expect(simplifyPolyline(pts, 1)).toEqual([{ x: 0, y: 0 }, { x: 20, y: 0 }]);
+  });
+
+  it('keeps significant corners', () => {
+    const pts = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }];
+    const out = simplifyPolyline(pts, 1);
+    expect(out).toHaveLength(3);
+    expect(out[1]).toEqual({ x: 10, y: 0 });
+  });
+
+  it('approximates a curve within epsilon', () => {
+    // Quarter circle radius 50, 30 samples
+    const pts = Array.from({ length: 31 }, (_, i) => {
+      const a = (i / 30) * (Math.PI / 2);
+      return { x: Math.cos(a) * 50, y: Math.sin(a) * 50 };
+    });
+    const out = simplifyPolyline(pts, 2);
+    expect(out.length).toBeGreaterThan(3);   // still curved
+    expect(out.length).toBeLessThan(15);     // but much sparser
+    expect(out[0]).toEqual(pts[0]);
+    expect(out[out.length - 1]).toEqual(pts[30]);
   });
 });
 

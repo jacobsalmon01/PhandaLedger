@@ -16,7 +16,7 @@ import type { Character } from '../types/character';
 import { npcNameSeries, type InitiativeEntry } from '../types/initiative';
 import { getConditionDef } from '../types/conditions';
 import { uuid } from '../utils/uuid';
-import { wallSegments, visibilityPolygon, originInWall, type Point as VisPoint } from '../utils/visibility';
+import { wallSegments, visibilityPolygon, originInWall, polylineSegments, simplifyPolyline, distToSegment, type Point as VisPoint, type VisPolyPoint } from '../utils/visibility';
 
 
 // ── Zoom limits ─────────────────────────────────────────────────────────────
@@ -1205,6 +1205,7 @@ export function BattleMap() {
     addLightSource, moveLightSource, removeLightSource,
     maskLight, unmaskLight,
     lightBordersDm, lightBordersPlayer, lightFlicker, setLightBorders,
+    wallLines, addWallLine, removeWallLine,
   } = useBattleMapStore();
   const { characters, initiative, replaceNpcEntries, addInitiativeEntry } = useStore();
   const { activeId: activeTurnId } = useCombatUi();
@@ -1296,6 +1297,20 @@ export function BattleMap() {
   const [confirmLoadScene, setConfirmLoadScene] = useState<SceneSummary | null>(null);
   // Player-mode tap-to-inspect card (touch devices have no hover tooltips)
   const [inspectTokenId, setInspectTokenId] = useState<string | null>(null);
+
+  // Vector wall drawing (freehand caves + straight walls, not tile-bound)
+  const [wallDrawMode, setWallDrawMode] = useState(false);
+  const [wallSubMode, setWallSubMode] = useState<'draw' | 'line'>('draw');
+  const [wallDraftPoints, setWallDraftPoints] = useState<Array<{ x: number; y: number }> | null>(null);
+  const [wallCursor, setWallCursor] = useState<{ x: number; y: number } | null>(null);
+  const wallStrokeRef = useRef(false);
+
+  function commitWallDraft(points = wallDraftPoints) {
+    if (points && points.length >= 2) {
+      addWallLine(simplifyPolyline(points, Math.max(1.5, gridCellSize * 0.04)));
+    }
+    setWallDraftPoints(null);
+  }
 
   // Projector: combat turn banner streamed from the DM
   const [turnBanner, setTurnBanner] = useState<TurnBanner | null>(null);
@@ -1749,8 +1764,9 @@ export function BattleMap() {
     // Line-of-sight: visibility polygon per light so walls truly cast shadows
     // (not just stay dark themselves). Null = nothing occludes, skip clipping.
     const gridGeom = { cellSize: gridCellSize, offsetX: gridOffsetX, offsetY: gridOffsetY };
-    const clipPolys = new Map<string, VisPoint[] | null>();
-    if (lightSources.length > 0 && lightMaskCells.length > 0) {
+    const hasOccluders = lightMaskCells.length > 0 || wallLines.length > 0;
+    const clipPolys = new Map<string, VisPolyPoint[] | null>();
+    if (lightSources.length > 0 && hasOccluders) {
       for (const ls of lightSources) {
         const pos = getLightPos(ls);
         const origin = {
@@ -1764,7 +1780,10 @@ export function BattleMap() {
           clipPolys.set(ls.id, null);
           continue;
         }
-        const segs = wallSegments(lightMaskCells, gridGeom, origin, totalPx);
+        const segs = [
+          ...wallSegments(lightMaskCells, gridGeom, origin, totalPx),
+          ...polylineSegments(wallLines, origin, totalPx),
+        ];
         clipPolys.set(ls.id, visibilityPolygon(origin, totalPx, segs));
       }
     }
@@ -1784,10 +1803,69 @@ export function BattleMap() {
       ctx!.restore();
     }
 
+    // Soft shadow edges: paint the light into an offscreen buffer, multiply by
+    // a blurred visibility mask, and stamp the result. The penumbra (~1/3 of a
+    // cell) is centered on the exact visibility boundary, so the dotted rules
+    // line below sits at 50% brightness — soft to the eye, crisp for rulings.
+    // Falls back to a hard clipped edge where canvas filters are unsupported.
+    const PENUMBRA = Math.max(6, Math.min(24, gridCellSize * 0.3));
+    const supportsFilter = 'filter' in ctx;
+
+    function stampLight(
+      op: GlobalCompositeOperation,
+      poly: VisPolyPoint[] | null | undefined,
+      cx: number,
+      cy: number,
+      radius: number,
+      paint: (c: CanvasRenderingContext2D) => void,
+    ) {
+      const prev = ctx!.globalCompositeOperation;
+      const hardFallback = () => {
+        ctx!.globalCompositeOperation = op;
+        withClip(poly ?? null, () => paint(ctx!));
+        ctx!.globalCompositeOperation = prev;
+      };
+      if (!poly || poly.length < 3) {
+        ctx!.globalCompositeOperation = op;
+        paint(ctx!);
+        ctx!.globalCompositeOperation = prev;
+        return;
+      }
+      if (!supportsFilter) {
+        hardFallback();
+        return;
+      }
+      const pad = PENUMBRA * 2 + 4;
+      const ox = cx - radius - pad;
+      const oy = cy - radius - pad;
+      const w = (radius + pad) * 2;
+      const off = document.createElement('canvas');
+      off.width = Math.max(1, Math.ceil(w * cScale));
+      off.height = off.width;
+      const octx = off.getContext('2d');
+      if (!octx) {
+        hardFallback();
+        return;
+      }
+      octx.scale(cScale, cScale);
+      octx.translate(-ox, -oy);
+      paint(octx);
+      octx.globalCompositeOperation = 'destination-in';
+      octx.filter = `blur(${PENUMBRA}px)`;
+      octx.beginPath();
+      octx.moveTo(poly[0].x, poly[0].y);
+      for (let i = 1; i < poly.length; i++) octx.lineTo(poly[i].x, poly[i].y);
+      octx.closePath();
+      octx.fillStyle = '#fff';
+      octx.fill();
+      octx.filter = 'none';
+      ctx!.globalCompositeOperation = op;
+      ctx!.drawImage(off, ox, oy, w, w);
+      ctx!.globalCompositeOperation = prev;
+    }
+
     // Step 3: Carve smooth circular light from each light source using radial gradients
     if (lightSources.length > 0) {
-      ctx.globalCompositeOperation = 'destination-out';
-
       for (const ls of lightSources) {
         const pos = getLightPos(ls);
         // Center of the light source cell in pixel coords
@@ -1798,29 +1876,25 @@ export function BattleMap() {
 
         if (totalPx <= 0) continue;
 
-        // Radial gradient: center is fully opaque (erases darkness completely),
-        // edge of bright radius starts tapering, dim radius edge is transparent (erases nothing)
-        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, totalPx);
-        grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
-        // Hold full brightness through the bright radius
-        if (brightPx > 0 && brightPx < totalPx) {
-          grad.addColorStop(brightPx / totalPx, 'rgba(0, 0, 0, 1)');
-          // Dim zone fades from partial erase to nothing
-          // At the bright/dim boundary, erase enough to bring dark down to dim level
-          const dimErase = (DARK_ALPHA - DIM_ALPHA) / DARK_ALPHA;
-          grad.addColorStop(brightPx / totalPx + 0.001, `rgba(0, 0, 0, ${Math.max(0, dimErase).toFixed(2)})`);
-        }
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-        withClip(clipPolys.get(ls.id), () => {
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(cx, cy, totalPx, 0, Math.PI * 2);
-          ctx.fill();
+        stampLight('destination-out', clipPolys.get(ls.id), cx, cy, totalPx, (c) => {
+          // Radial gradient: center is fully opaque (erases darkness completely),
+          // edge of bright radius starts tapering, dim radius edge is transparent
+          const grad = c.createRadialGradient(cx, cy, 0, cx, cy, totalPx);
+          grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+          // Hold full brightness through the bright radius
+          if (brightPx > 0 && brightPx < totalPx) {
+            grad.addColorStop(brightPx / totalPx, 'rgba(0, 0, 0, 1)');
+            // At the bright/dim boundary, erase enough to bring dark down to dim
+            const dimErase = (DARK_ALPHA - DIM_ALPHA) / DARK_ALPHA;
+            grad.addColorStop(brightPx / totalPx + 0.001, `rgba(0, 0, 0, ${Math.max(0, dimErase).toFixed(2)})`);
+          }
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          c.fillStyle = grad;
+          c.beginPath();
+          c.arc(cx, cy, totalPx, 0, Math.PI * 2);
+          c.fill();
         });
       }
-
-      ctx.globalCompositeOperation = 'source-over';
 
       // Step 3b: warm cast — an amber wash over the lit area, so torchlight
       // paints surfaces gold instead of merely removing darkness. Hot near the
@@ -1835,18 +1909,18 @@ export function BattleMap() {
         const totalPx = ((ls.brightRadius + ls.dimRadius) / 5) * gridCellSize;
         if (totalPx <= 0) continue;
 
-        const peak = isPlayerMode ? 0.20 : 0.15;
-        const warm = ctx.createRadialGradient(cx, cy, 0, cx, cy, totalPx);
-        warm.addColorStop(0, `rgba(255, 214, 130, ${Math.max(0, peak).toFixed(3)})`);
-        if (brightPx > 0 && brightPx < totalPx) {
-          warm.addColorStop(brightPx / totalPx, `rgba(255, 166, 60, ${Math.max(0, peak * 0.55).toFixed(3)})`);
-        }
-        warm.addColorStop(1, 'rgba(255, 140, 40, 0)');
-        withClip(clipPolys.get(ls.id), () => {
-          ctx.fillStyle = warm;
-          ctx.beginPath();
-          ctx.arc(cx, cy, totalPx, 0, Math.PI * 2);
-          ctx.fill();
+        stampLight('source-over', clipPolys.get(ls.id), cx, cy, totalPx, (c) => {
+          const peak = isPlayerMode ? 0.20 : 0.15;
+          const warm = c.createRadialGradient(cx, cy, 0, cx, cy, totalPx);
+          warm.addColorStop(0, `rgba(255, 214, 130, ${Math.max(0, peak).toFixed(3)})`);
+          if (brightPx > 0 && brightPx < totalPx) {
+            warm.addColorStop(brightPx / totalPx, `rgba(255, 166, 60, ${Math.max(0, peak * 0.55).toFixed(3)})`);
+          }
+          warm.addColorStop(1, 'rgba(255, 140, 40, 0)');
+          c.fillStyle = warm;
+          c.beginPath();
+          c.arc(cx, cy, totalPx, 0, Math.PI * 2);
+          c.fill();
         });
       }
     }
@@ -1886,22 +1960,23 @@ export function BattleMap() {
           // Amount to erase = difference between dark and dim alpha
           const dvErase = (DARK_ALPHA - DIM_ALPHA) / DARK_ALPHA;
           // Eyes obey walls too — clip darkvision to the token's line of sight
-          let dvPoly: VisPoint[] | null = null;
-          if (lightMaskCells.length > 0 && !originInWall(lightMaskCells, gridGeom, { x: cx, y: cy })) {
-            dvPoly = visibilityPolygon({ x: cx, y: cy }, dvPx, wallSegments(lightMaskCells, gridGeom, { x: cx, y: cy }, dvPx));
+          let dvPoly: VisPolyPoint[] | null = null;
+          if (hasOccluders && !originInWall(lightMaskCells, gridGeom, { x: cx, y: cy })) {
+            dvPoly = visibilityPolygon({ x: cx, y: cy }, dvPx, [
+              ...wallSegments(lightMaskCells, gridGeom, { x: cx, y: cy }, dvPx),
+              ...polylineSegments(wallLines, { x: cx, y: cy }, dvPx),
+            ]);
           }
-          ctx.globalCompositeOperation = 'destination-out';
-          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, dvPx);
-          grad.addColorStop(0, `rgba(0, 0, 0, ${dvErase.toFixed(2)})`);
-          grad.addColorStop(0.85, `rgba(0, 0, 0, ${dvErase.toFixed(2)})`);
-          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          withClip(dvPoly, () => {
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, dvPx, 0, Math.PI * 2);
-            ctx.fill();
+          stampLight('destination-out', dvPoly, cx, cy, dvPx, (c) => {
+            const grad = c.createRadialGradient(cx, cy, 0, cx, cy, dvPx);
+            grad.addColorStop(0, `rgba(0, 0, 0, ${dvErase.toFixed(2)})`);
+            grad.addColorStop(0.85, `rgba(0, 0, 0, ${dvErase.toFixed(2)})`);
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            c.fillStyle = grad;
+            c.beginPath();
+            c.arc(cx, cy, dvPx, 0, Math.PI * 2);
+            c.fill();
           });
-          ctx.globalCompositeOperation = 'source-over';
         }
       }
     }
@@ -1942,6 +2017,39 @@ export function BattleMap() {
       }
       ctx.setLineDash([]);
       ctx.restore();
+
+      // Dotted "rules line" along shadow boundaries — the exact lit/unlit
+      // adjudication line, sitting at the center of the soft penumbra.
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 225, 140, 0.5)';
+      ctx.setLineDash([2, 5]);
+      for (const ls of lightSources) {
+        const poly = clipPolys.get(ls.id);
+        if (!poly || poly.length < 3) continue;
+        const pos = getLightPos(ls);
+        const lx = gridOffsetX + (pos.col + 0.5) * gridCellSize;
+        const ly = gridOffsetY + (pos.row + 0.5) * gridCellSize;
+        const totalPx = ((ls.brightRadius + ls.dimRadius) / 5) * gridCellSize;
+        ctx.beginPath();
+        for (let i = 0; i < poly.length; i++) {
+          const p = poly[i];
+          const q = poly[(i + 1) % poly.length];
+          // A radial jump between consecutive points is a shadow edge (wall
+          // corner casting a boundary); open-sky arcs and wall faces are not.
+          if (Math.abs(p.dist - q.dist) > gridCellSize * 0.4) {
+            const near = p.dist < q.dist ? p : q;
+            const far = p.dist < q.dist ? q : p;
+            if (near.dist >= totalPx) continue;
+            const farD = Math.min(far.dist, totalPx);
+            ctx.moveTo(near.x, near.y);
+            ctx.lineTo(lx + Math.cos(far.angle) * farD, ly + Math.sin(far.angle) * farD);
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
     }
 
     // DM-only: draw hatching on masked cells so the DM can see where walls are
@@ -1965,7 +2073,7 @@ export function BattleMap() {
       }
       ctx.restore();
     }
-  }, [lightingEnabled, lightMode, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, lightBordersDm, lightBordersPlayer, tokens, characters, selectedTokenId, projectorSelectedTokenId, imgSize, gridCellSize, gridOffsetX, gridOffsetY, cScale]);
+  }, [lightingEnabled, lightMode, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, wallLines, lightBordersDm, lightBordersPlayer, tokens, characters, selectedTokenId, projectorSelectedTokenId, imgSize, gridCellSize, gridOffsetX, gridOffsetY, cScale]);
 
   // ── Light brush preview canvas ──
 
@@ -1974,6 +2082,40 @@ export function BattleMap() {
     if (!canvas || !imgSize.w || !imgSize.h || isPlayerMode) return;
     const ctx = prepCanvas(canvas, imgSize.w, imgSize.h, cScale);
     if (!ctx) return;
+
+    // Vector walls — DM annotation, visible while drawing walls or painting light
+    if (wallDrawMode || lightMode) {
+      ctx.save();
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255, 80, 80, 0.6)';
+      for (const w of wallLines) {
+        ctx.beginPath();
+        ctx.moveTo(w.points[0].x, w.points[0].y);
+        for (let i = 1; i < w.points.length; i++) ctx.lineTo(w.points[i].x, w.points[i].y);
+        ctx.stroke();
+      }
+      if (wallDraftPoints && wallDraftPoints.length > 0) {
+        ctx.strokeStyle = 'rgba(255, 170, 90, 0.9)';
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(wallDraftPoints[0].x, wallDraftPoints[0].y);
+        for (let i = 1; i < wallDraftPoints.length; i++) ctx.lineTo(wallDraftPoints[i].x, wallDraftPoints[i].y);
+        if (wallSubMode === 'line' && wallCursor) ctx.lineTo(wallCursor.x, wallCursor.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (wallSubMode === 'line') {
+          ctx.fillStyle = 'rgba(255, 200, 120, 0.9)';
+          for (const p of wallDraftPoints) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
 
     if (!lightMode || lightBrushPreview.length === 0) return;
 
@@ -1990,7 +2132,7 @@ export function BattleMap() {
       ctx.fillRect(x, y, gridCellSize, gridCellSize);
       ctx.strokeRect(x + 0.5, y + 0.5, gridCellSize - 1, gridCellSize - 1);
     }
-  }, [lightMode, lightMaskMode, lightBrushPreview, imgSize, gridCellSize, gridOffsetX, gridOffsetY, cScale]);
+  }, [lightMode, lightMaskMode, lightBrushPreview, wallDrawMode, wallLines, wallDraftPoints, wallCursor, wallSubMode, imgSize, gridCellSize, gridOffsetX, gridOffsetY, cScale]);
 
   // ── Measure canvas rendering ──
 
@@ -2333,6 +2475,35 @@ export function BattleMap() {
       return;
     }
 
+    if (wallDrawMode && !isPlayerMode) {
+      const w = screenToWorld(e.clientX, e.clientY);
+      if (e.shiftKey) {
+        // Erase: delete the wall line under the cursor (min 8 world px so it's
+        // forgiving when zoomed in, scaling up when zoomed out)
+        const tol = Math.max(8, 12 / zoomRef.current);
+        const hit = wallLines.find((wl) => {
+          for (let i = 0; i < wl.points.length - 1; i++) {
+            if (distToSegment(w, { x1: wl.points[i].x, y1: wl.points[i].y, x2: wl.points[i + 1].x, y2: wl.points[i + 1].y }) <= tol) return true;
+          }
+          return false;
+        });
+        if (hit) removeWallLine(hit.id);
+        return;
+      }
+      if (wallSubMode === 'line') {
+        if (e.detail >= 2) {
+          commitWallDraft();
+          return;
+        }
+        setWallDraftPoints((cur) => [...(cur ?? []), w]);
+        return;
+      }
+      // Freehand: start a stroke, sampled in pointermove
+      wallStrokeRef.current = true;
+      setWallDraftPoints([w]);
+      return;
+    }
+
     if (lightMode && !isPlayerMode) {
       const cell = screenToCell(e.clientX, e.clientY);
       const brushCells = getCellsInBrush(cell.col, cell.row, lightBrushSize);
@@ -2408,6 +2579,21 @@ export function BattleMap() {
 
     if (activeTouchesRef.current.has(e.pointerId)) {
       activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (wallDrawMode && !isPlayerMode) {
+      const w = screenToWorld(e.clientX, e.clientY);
+      setWallCursor(w);
+      if (wallStrokeRef.current) {
+        setWallDraftPoints((cur) => {
+          if (!cur) return [w];
+          const last = cur[cur.length - 1];
+          // Sample sparsely; the commit-time simplify does the real smoothing
+          if (Math.hypot(w.x - last.x, w.y - last.y) < 4 / zoomRef.current) return cur;
+          return [...cur, w];
+        });
+        return;
+      }
     }
 
     if (ix.type === 'pinch' && activeTouchesRef.current.size >= 2 && pinchStartRef.current) {
@@ -2563,6 +2749,12 @@ export function BattleMap() {
     const ix = interactionRef.current;
     activeTouchesRef.current.delete(e.pointerId);
     viewportRef.current?.releasePointerCapture(e.pointerId);
+
+    if (wallStrokeRef.current) {
+      wallStrokeRef.current = false;
+      commitWallDraft();
+      return;
+    }
 
     if (ix.type === 'pinch') {
       if (activeTouchesRef.current.size < 2) {
@@ -2822,12 +3014,21 @@ export function BattleMap() {
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'Escape') {
         if (activePcMove) { handleCancelMove(); return; }
+        if (wallDrawMode) {
+          if (wallDraftPoints) { setWallDraftPoints(null); wallStrokeRef.current = false; }
+          else { setWallDrawMode(false); setWallCursor(null); }
+          return;
+        }
         if (fogMode) { setFogMode(false); setFogBrushPreview([]); }
         if (lightMode) { setLightMode(false); setLightBrushPreview([]); }
         setMeasureMode(false);
         setMeasureStart(null);
         setMeasureEnd(null);
         setSelectedLightSourceId(null);
+        return;
+      }
+      if (e.key === 'Enter' && wallDrawMode && wallDraftPoints) {
+        commitWallDraft();
         return;
       }
       if (isPlayerMode) return;
@@ -2839,7 +3040,8 @@ export function BattleMap() {
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedTokenId, selectedTemplateId, selectedLightSourceId, removeToken, removeTemplate, removeLightSource, activePcMove, fogMode, lightMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTokenId, selectedTemplateId, selectedLightSourceId, removeToken, removeTemplate, removeLightSource, activePcMove, fogMode, lightMode, wallDrawMode, wallDraftPoints]);
 
   // ── Clear map ──
 
@@ -3130,6 +3332,44 @@ export function BattleMap() {
                   title="Cover all"
                 >
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1.5" y="1.5" width="9" height="9" rx="1" stroke="currentColor" strokeWidth="1.2"/><path d="M4 4l4 4M8 4l-4 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg>
+                </button>
+              </div>
+            )}
+
+            <button
+              className={`bm-toolbar__icon-btn${wallDrawMode ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--amber' : ''}`}
+              onClick={() => {
+                const next = !wallDrawMode;
+                setWallDrawMode(next);
+                setWallDraftPoints(null);
+                setWallCursor(null);
+                wallStrokeRef.current = false;
+                if (next) {
+                  setFogMode(false); setFogBrushPreview([]);
+                  setMeasureMode(false); setMeasureStart(null); setMeasureEnd(null);
+                  setLightMode(false); setLightBrushPreview([]); setShowLightPanel(false);
+                }
+              }}
+              title="Draw walls — freehand or straight lines that block light (shift+click erases)"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 5.5h13M1.5 10.5h13M5 1.5v4M11 1.5v4M8 5.5v5M5 10.5v4M11 10.5v4" stroke="currentColor" strokeWidth="1.2"/><rect x="1.5" y="1.5" width="13" height="13" stroke="currentColor" strokeWidth="1.2"/></svg>
+            </button>
+
+            {wallDrawMode && (
+              <div className="bm-toolbar__fog-inline">
+                <button
+                  className={`bm-toolbar__fog-btn${wallSubMode === 'draw' ? ' bm-toolbar__fog-btn--active' : ''}`}
+                  onClick={() => { setWallSubMode('draw'); setWallDraftPoints(null); }}
+                  title="Freehand — drag to trace curved cave walls"
+                >
+                  Draw
+                </button>
+                <button
+                  className={`bm-toolbar__fog-btn${wallSubMode === 'line' ? ' bm-toolbar__fog-btn--active' : ''}`}
+                  onClick={() => { setWallSubMode('line'); setWallDraftPoints(null); }}
+                  title="Straight lines — click to place corners, double-click or Enter to finish"
+                >
+                  Line
                 </button>
               </div>
             )}
@@ -3485,6 +3725,7 @@ export function BattleMap() {
           dragTokenId && 'bm-viewport--dragging',
           measureMode && 'bm-viewport--measuring',
           fogMode && 'bm-viewport--fog',
+          wallDrawMode && 'bm-viewport--wall',
           lightMode && 'bm-viewport--light',
           isProjectorMode && 'bm-viewport--projector',
         ].filter(Boolean).join(' ')}
@@ -3534,8 +3775,8 @@ export function BattleMap() {
             />
           )}
 
-          {/* Light brush preview (DM only) */}
-          {!isPlayerMode && lightMode && (
+          {/* Light brush preview + vector wall annotations (DM only) */}
+          {!isPlayerMode && (lightMode || wallDrawMode) && (
             <canvas
               ref={lightPreviewCanvasRef}
               className="bm-light-preview-canvas"

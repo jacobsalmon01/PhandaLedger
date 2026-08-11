@@ -58,6 +58,65 @@ export function wallSegments(
   return segs;
 }
 
+/** Shortest distance from a point to a segment. */
+export function distToSegment(p: Point, s: Segment): number {
+  const dx = s.x2 - s.x1;
+  const dy = s.y2 - s.y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(p.x - s.x1, p.y - s.y1);
+  let t = ((p.x - s.x1) * dx + (p.y - s.y1) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (s.x1 + t * dx), p.y - (s.y1 + t * dy));
+}
+
+/**
+ * Occluding segments from vector wall polylines (freehand/straight walls that
+ * aren't tile-aligned), culled to those near enough to the light to matter.
+ */
+export function polylineSegments(
+  lines: Array<{ points: Point[] }>,
+  origin: Point,
+  maxDist: number,
+): Segment[] {
+  const segs: Segment[] = [];
+  for (const line of lines) {
+    for (let i = 0; i < line.points.length - 1; i++) {
+      const s: Segment = {
+        x1: line.points[i].x,
+        y1: line.points[i].y,
+        x2: line.points[i + 1].x,
+        y2: line.points[i + 1].y,
+      };
+      if (distToSegment(origin, s) <= maxDist) segs.push(s);
+    }
+  }
+  return segs;
+}
+
+/**
+ * Douglas–Peucker polyline simplification — turns a dense freehand stroke into
+ * a handful of vertices while keeping the drawn shape within `epsilon` px.
+ */
+export function simplifyPolyline(points: Point[], epsilon: number): Point[] {
+  if (points.length <= 2) return points.slice();
+  const first = points[0];
+  const last = points[points.length - 1];
+  const chord: Segment = { x1: first.x, y1: first.y, x2: last.x, y2: last.y };
+  let maxD = 0;
+  let maxI = 0;
+  for (let i = 1; i < points.length - 1; i++) {
+    const d = distToSegment(points[i], chord);
+    if (d > maxD) {
+      maxD = d;
+      maxI = i;
+    }
+  }
+  if (maxD <= epsilon) return [first, last];
+  const left = simplifyPolyline(points.slice(0, maxI + 1), epsilon);
+  const right = simplifyPolyline(points.slice(maxI), epsilon);
+  return [...left.slice(0, -1), ...right];
+}
+
 /** Is the origin inside one of the wall cells? (Light placed on a wall.) */
 export function originInWall(wallCells: string[], grid: GridGeom, origin: Point): boolean {
   const col = Math.floor((origin.x - grid.offsetX) / grid.cellSize);
@@ -79,6 +138,12 @@ function rayHit(origin: Point, dirX: number, dirY: number, s: Segment): number {
   return t;
 }
 
+export interface VisPolyPoint extends Point {
+  angle: number;
+  dist: number;    // distance from origin along the ray
+  bounded: boolean; // true = ray reached the bound (open sky), false = hit a wall
+}
+
 /**
  * Visibility polygon around `origin`, bounded by `maxDist` where nothing
  * occludes. Rays are cast at each segment endpoint (± a hair, to slide past
@@ -89,7 +154,7 @@ export function visibilityPolygon(
   origin: Point,
   maxDist: number,
   segments: Segment[],
-): Point[] | null {
+): VisPolyPoint[] | null {
   if (segments.length === 0) return null;
 
   const EPS = 0.0001;
@@ -108,7 +173,7 @@ export function visibilityPolygon(
     angles.push(-Math.PI + (i * 2 * Math.PI) / SPOKES);
   }
 
-  const points: Array<Point & { angle: number }> = [];
+  const points: VisPolyPoint[] = [];
   for (const a of angles) {
     const dirX = Math.cos(a);
     const dirY = Math.sin(a);
@@ -117,7 +182,13 @@ export function visibilityPolygon(
       const t = rayHit(origin, dirX, dirY, s);
       if (t < nearest) nearest = t;
     }
-    points.push({ x: origin.x + dirX * nearest, y: origin.y + dirY * nearest, angle: a });
+    points.push({
+      x: origin.x + dirX * nearest,
+      y: origin.y + dirY * nearest,
+      angle: a,
+      dist: nearest,
+      bounded: nearest >= bound - 1e-6,
+    });
   }
 
   points.sort((p, q) => p.angle - q.angle);

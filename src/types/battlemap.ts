@@ -10,6 +10,13 @@ export interface MapToken {
   hidden?: boolean; // DM-only: stripped from the player broadcast, never sent over WS
 }
 
+/** Vector wall: a polyline in image-pixel coordinates that blocks light.
+ *  Unlike cell walls it is grid-independent — it stays glued to the map art. */
+export interface WallLine {
+  id: string;
+  points: Array<{ x: number; y: number }>;
+}
+
 export interface MapTemplate {
   id: string;
   type: 'circle' | 'cone' | 'line' | 'cube';

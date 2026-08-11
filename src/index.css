@@ -11273,6 +11273,22 @@ input[type="number"] { -moz-appearance: textfield; }
   line-height: 1;
 }
 
+/* ── Vector wall drawing ── */
+
+.bm-viewport--wall {
+  cursor: crosshair;
+}
+
+.bm-viewport--wall .bm-token {
+  pointer-events: none;
+}
+
+.bm-toolbar__fog-btn--active {
+  color: #ffc040;
+  border-color: rgba(255, 180, 60, 0.5);
+  background: rgba(255, 200, 80, 0.12);
+}
+
 /* ── Projector combat turn banner ── */
 
 .bm-turn-banner {

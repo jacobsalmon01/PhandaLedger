@@ -1,5 +1,5 @@
 import { useSyncExternalStore, useCallback } from 'react';
-import type { MapToken, MapTemplate, AmbientLightLevel, MapLightSource } from '../types/battlemap';
+import type { MapToken, MapTemplate, AmbientLightLevel, MapLightSource, WallLine } from '../types/battlemap';
 import type { InitiativeEntry } from '../types/initiative';
 import { uuid } from '../utils/uuid';
 import { stripHiddenTokens } from '../utils/battlemapVisibility';
@@ -42,6 +42,7 @@ interface BattleMapState {
   ambientLightCells: string[];   // "col,row:level" format
   lightSources: MapLightSource[];
   lightMaskCells: string[];      // "col,row" keys where light sources are blocked
+  wallLines: WallLine[];         // vector walls (image px) that cast shadows
   lightBordersDm: boolean;       // dashed radius outlines on the DM view
   lightBordersPlayer: boolean;   // dashed radius outlines on player/projector views
   lightFlicker: boolean;         // animate the torch markers' flames (light radii stay static)
@@ -65,6 +66,7 @@ const DEFAULTS: BattleMapState = {
   ambientLightCells: [],
   lightSources: [],
   lightMaskCells: [],
+  wallLines: [],
   lightBordersDm: true,
   lightBordersPlayer: true,
   lightFlicker: true,
@@ -107,8 +109,8 @@ const listeners = new Set<() => void>();
 function emit() { listeners.forEach((l) => l()); }
 
 function metaOnly() {
-  const { tokens, templates, gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor, fogEnabled, fogRevealed, pendingMove, lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, lightBordersDm, lightBordersPlayer, lightFlicker } = state;
-  return { tokens, templates, gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor, fogEnabled, fogRevealed, pendingMove, lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, lightBordersDm, lightBordersPlayer, lightFlicker };
+  const { tokens, templates, gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor, fogEnabled, fogRevealed, pendingMove, lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, wallLines, lightBordersDm, lightBordersPlayer, lightFlicker } = state;
+  return { tokens, templates, gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor, fogEnabled, fogRevealed, pendingMove, lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, wallLines, lightBordersDm, lightBordersPlayer, lightFlicker };
 }
 
 /**
@@ -458,6 +460,22 @@ function _unmaskLight(cells: string[]) {
   emit();
 }
 
+function _addWallLine(points: Array<{ x: number; y: number }>) {
+  if (isPlayerMode || points.length < 2) return;
+  state = { ...state, wallLines: [...state.wallLines, { id: uuid(), points }] };
+  persist();
+  _broadcastMeta();
+  emit();
+}
+
+function _removeWallLine(id: string) {
+  if (isPlayerMode) return;
+  state = { ...state, wallLines: state.wallLines.filter((w) => w.id !== id) };
+  persist();
+  _broadcastMeta();
+  emit();
+}
+
 function _setLightBorders(updates: Partial<Pick<BattleMapState, 'lightBordersDm' | 'lightBordersPlayer' | 'lightFlicker'>>) {
   if (isPlayerMode) return;
   state = { ...state, ...updates };
@@ -753,6 +771,11 @@ export function useBattleMapStore() {
     ambientLightCells: snap.ambientLightCells,
     lightSources: snap.lightSources,
     lightMaskCells: snap.lightMaskCells,
+    // Wall lines live in original-image px; scale for player-side downscaled maps
+    wallLines: s === 1 ? snap.wallLines : snap.wallLines.map((w) => ({
+      ...w,
+      points: w.points.map((p) => ({ x: p.x * s, y: p.y * s })),
+    })),
     lightBordersDm: snap.lightBordersDm,
     lightBordersPlayer: snap.lightBordersPlayer,
     lightFlicker: snap.lightFlicker,
@@ -782,5 +805,7 @@ export function useBattleMapStore() {
     maskLight:           useCallback((cells: string[]) => _maskLight(cells), []),
     unmaskLight:         useCallback((cells: string[]) => _unmaskLight(cells), []),
     setLightBorders:     useCallback((u: Parameters<typeof _setLightBorders>[0]) => _setLightBorders(u), []),
+    addWallLine:         useCallback((points: Array<{ x: number; y: number }>) => _addWallLine(points), []),
+    removeWallLine:      useCallback((id: string) => _removeWallLine(id), []),
   };
 }

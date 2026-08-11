@@ -56,6 +56,7 @@ let latestBattleMapImage = null;
 
 /** Projector viewport cached for late-joining projector clients. */
 let latestProjectorViewport = null;
+let latestTurnBanner = null;
 
 /** The active admin WebSocket (only one at a time — the DM's tab). */
 let adminWs = null;
@@ -126,6 +127,9 @@ wss.on('connection', (ws, req) => {
         } else if (msg.type === 'projector_viewport') {
           latestProjectorViewport = msg.payload;
           broadcastPlayers({ type: 'projector_viewport', payload: latestProjectorViewport });
+        } else if (msg.type === 'turn_banner') {
+          latestTurnBanner = msg.payload ?? null;
+          broadcastPlayers({ type: 'turn_banner', payload: latestTurnBanner });
         }
       } catch { /* ignore malformed */ }
     });
@@ -158,6 +162,9 @@ wss.on('connection', (ws, req) => {
     }
     if (latestProjectorViewport) {
       send(ws, { type: 'projector_viewport', payload: latestProjectorViewport });
+    }
+    if (latestTurnBanner) {
+      send(ws, { type: 'turn_banner', payload: latestTurnBanner });
     }
 
     ws.on('close', () => {

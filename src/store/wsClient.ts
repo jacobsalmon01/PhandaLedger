@@ -67,6 +67,10 @@ export type ProjectorViewportFrame = { zoom: number; centerWorldX: number; cente
 export type ProjectorViewport = Partial<ProjectorViewportFrame>;
 const projectorViewportListeners = new Set<AnyFn<ProjectorViewport>>();
 
+// Turn banner (combat round + active/next combatant, shown on the projector)
+export type TurnBanner = { round: number; nowName: string; nextName: string | null };
+const turnBannerListeners = new Set<AnyFn<TurnBanner | null>>();
+
 function setStatus(s: WsStatus) {
   _status = s;
   statusListeners.forEach((fn) => fn(s));
@@ -82,6 +86,8 @@ let pendingState: unknown = null;
 let pendingBattleMap: unknown = null;
 let pendingBattleMapImage: string | null = null;
 let pendingProjectorViewport: ProjectorViewport | null = null;
+// undefined = nothing queued; null is meaningful ("combat ended, clear banner")
+let pendingTurnBanner: TurnBanner | null | undefined = undefined;
 
 function connect() {
   retryTimer = null;
@@ -115,6 +121,10 @@ function connect() {
       _send({ type: 'projector_viewport', payload: pendingProjectorViewport });
       pendingProjectorViewport = null;
     }
+    if (pendingTurnBanner !== undefined) {
+      _send({ type: 'turn_banner', payload: pendingTurnBanner });
+      pendingTurnBanner = undefined;
+    }
   };
 
   socket.onmessage = ({ data }) => {
@@ -142,6 +152,9 @@ function connect() {
           break;
         case 'projector_viewport':
           projectorViewportListeners.forEach((fn) => fn(msg.payload));
+          break;
+        case 'turn_banner':
+          turnBannerListeners.forEach((fn) => fn(msg.payload ?? null));
           break;
         case 'waiting':
           // Player connected before the DM — banner handles this via 'connecting' status.
@@ -284,6 +297,24 @@ export function broadcastProjectorViewport(viewport: ProjectorViewport) {
 export function onProjectorViewportReceived(fn: AnyFn<ProjectorViewport>): () => void {
   projectorViewportListeners.add(fn);
   return () => projectorViewportListeners.delete(fn);
+}
+
+// ── Turn Banner API ───────────────────────────────────────────────────────────
+
+/** Broadcast the combat turn banner (null = combat over, hide it). Admin only. */
+export function broadcastTurnBanner(banner: TurnBanner | null) {
+  if (role !== 'admin') return;
+  if (_status === 'connected') {
+    _send({ type: 'turn_banner', payload: banner });
+  } else {
+    pendingTurnBanner = banner;
+  }
+}
+
+/** Subscribe to turn banner updates (projector client). */
+export function onTurnBannerReceived(fn: AnyFn<TurnBanner | null>): () => void {
+  turnBannerListeners.add(fn);
+  return () => turnBannerListeners.delete(fn);
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────

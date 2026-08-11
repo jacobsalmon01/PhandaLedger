@@ -9,13 +9,14 @@ import {
 import { triggerDownload } from '../utils/importExport';
 import { useStore } from '../store/useStore';
 import { useCombatUi } from '../store/useCombatUi';
-import { isPlayerMode, isProjectorMode, broadcastProjectorViewport, onProjectorViewportReceived } from '../store/wsClient';
+import { isPlayerMode, isProjectorMode, broadcastProjectorViewport, onProjectorViewportReceived, onTurnBannerReceived, type TurnBanner } from '../store/wsClient';
 import type { ProjectorViewport, ProjectorViewportFrame } from '../store/wsClient';
 import type { MapToken, MapTemplate, MapLightSource, AmbientLightLevel } from '../types/battlemap';
 import type { Character } from '../types/character';
 import { npcNameSeries, type InitiativeEntry } from '../types/initiative';
 import { getConditionDef } from '../types/conditions';
 import { uuid } from '../utils/uuid';
+import { wallSegments, visibilityPolygon, originInWall, type Point as VisPoint } from '../utils/visibility';
 
 
 // ── Zoom limits ─────────────────────────────────────────────────────────────
@@ -1293,6 +1294,16 @@ export function BattleMap() {
   const [sceneMenuAnchor, setSceneMenuAnchor] = useState<{ top: number; left: number } | null>(null);
   const [showSceneMenu, setShowSceneMenu] = useState(false);
   const [confirmLoadScene, setConfirmLoadScene] = useState<SceneSummary | null>(null);
+  // Player-mode tap-to-inspect card (touch devices have no hover tooltips)
+  const [inspectTokenId, setInspectTokenId] = useState<string | null>(null);
+
+  // Projector: combat turn banner streamed from the DM
+  const [turnBanner, setTurnBanner] = useState<TurnBanner | null>(null);
+  useEffect(() => {
+    if (!isProjectorMode) return;
+    return onTurnBannerReceived(setTurnBanner);
+  }, []);
+
   // Promote an unlinked token to the combat board (map-first flow)
   const [showPromoteMenu, setShowPromoteMenu] = useState(false);
   const [promoteAnchor, setPromoteAnchor] = useState<{ top: number; left: number } | null>(null);
@@ -1735,6 +1746,44 @@ export function BattleMap() {
     // Build mask set
     const maskSet = new Set(lightMaskCells);
 
+    // Line-of-sight: visibility polygon per light so walls truly cast shadows
+    // (not just stay dark themselves). Null = nothing occludes, skip clipping.
+    const gridGeom = { cellSize: gridCellSize, offsetX: gridOffsetX, offsetY: gridOffsetY };
+    const clipPolys = new Map<string, VisPoint[] | null>();
+    if (lightSources.length > 0 && lightMaskCells.length > 0) {
+      for (const ls of lightSources) {
+        const pos = getLightPos(ls);
+        const origin = {
+          x: gridOffsetX + (pos.col + 0.5) * gridCellSize,
+          y: gridOffsetY + (pos.row + 0.5) * gridCellSize,
+        };
+        const totalPx = ((ls.brightRadius + ls.dimRadius) / 5) * gridCellSize;
+        // A light sitting on a wall cell renders unoccluded so the DM can see
+        // and fix the misplacement (the wall re-stamp darkens its cell anyway)
+        if (totalPx <= 0 || originInWall(lightMaskCells, gridGeom, origin)) {
+          clipPolys.set(ls.id, null);
+          continue;
+        }
+        const segs = wallSegments(lightMaskCells, gridGeom, origin, totalPx);
+        clipPolys.set(ls.id, visibilityPolygon(origin, totalPx, segs));
+      }
+    }
+
+    function withClip(poly: VisPoint[] | null | undefined, fn: () => void) {
+      if (!poly || poly.length < 3) {
+        fn();
+        return;
+      }
+      ctx!.save();
+      ctx!.beginPath();
+      ctx!.moveTo(poly[0].x, poly[0].y);
+      for (let i = 1; i < poly.length; i++) ctx!.lineTo(poly[i].x, poly[i].y);
+      ctx!.closePath();
+      ctx!.clip();
+      fn();
+      ctx!.restore();
+    }
+
     // Step 3: Carve smooth circular light from each light source using radial gradients
     if (lightSources.length > 0) {
       ctx.globalCompositeOperation = 'destination-out';
@@ -1763,10 +1812,12 @@ export function BattleMap() {
         }
         grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, totalPx, 0, Math.PI * 2);
-        ctx.fill();
+        withClip(clipPolys.get(ls.id), () => {
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, totalPx, 0, Math.PI * 2);
+          ctx.fill();
+        });
       }
 
       ctx.globalCompositeOperation = 'source-over';
@@ -1791,10 +1842,12 @@ export function BattleMap() {
           warm.addColorStop(brightPx / totalPx, `rgba(255, 166, 60, ${Math.max(0, peak * 0.55).toFixed(3)})`);
         }
         warm.addColorStop(1, 'rgba(255, 140, 40, 0)');
-        ctx.fillStyle = warm;
-        ctx.beginPath();
-        ctx.arc(cx, cy, totalPx, 0, Math.PI * 2);
-        ctx.fill();
+        withClip(clipPolys.get(ls.id), () => {
+          ctx.fillStyle = warm;
+          ctx.beginPath();
+          ctx.arc(cx, cy, totalPx, 0, Math.PI * 2);
+          ctx.fill();
+        });
       }
     }
 
@@ -1832,15 +1885,22 @@ export function BattleMap() {
           // Darkvision: erase darkness down to dim level (not to bright)
           // Amount to erase = difference between dark and dim alpha
           const dvErase = (DARK_ALPHA - DIM_ALPHA) / DARK_ALPHA;
+          // Eyes obey walls too — clip darkvision to the token's line of sight
+          let dvPoly: VisPoint[] | null = null;
+          if (lightMaskCells.length > 0 && !originInWall(lightMaskCells, gridGeom, { x: cx, y: cy })) {
+            dvPoly = visibilityPolygon({ x: cx, y: cy }, dvPx, wallSegments(lightMaskCells, gridGeom, { x: cx, y: cy }, dvPx));
+          }
           ctx.globalCompositeOperation = 'destination-out';
           const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, dvPx);
           grad.addColorStop(0, `rgba(0, 0, 0, ${dvErase.toFixed(2)})`);
           grad.addColorStop(0.85, `rgba(0, 0, 0, ${dvErase.toFixed(2)})`);
           grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(cx, cy, dvPx, 0, Math.PI * 2);
-          ctx.fill();
+          withClip(dvPoly, () => {
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, dvPx, 0, Math.PI * 2);
+            ctx.fill();
+          });
           ctx.globalCompositeOperation = 'source-over';
         }
       }
@@ -1859,23 +1919,26 @@ export function BattleMap() {
         const brightPx = (ls.brightRadius / 5) * gridCellSize;
         const totalPx = ((ls.brightRadius + ls.dimRadius) / 5) * gridCellSize;
 
-        // Bright/dim boundary
-        if (brightPx > 0) {
-          ctx.strokeStyle = 'rgba(255, 220, 100, 0.45)';
-          ctx.setLineDash([6, 4]);
-          ctx.beginPath();
-          ctx.arc(cx, cy, brightPx, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+        // Rings clip to line of sight too — no dashed hints of lights beyond walls
+        withClip(clipPolys.get(ls.id), () => {
+          // Bright/dim boundary
+          if (brightPx > 0) {
+            ctx.strokeStyle = 'rgba(255, 220, 100, 0.45)';
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, brightPx, 0, Math.PI * 2);
+            ctx.stroke();
+          }
 
-        // Dim/dark boundary
-        if (totalPx > 0 && totalPx !== brightPx) {
-          ctx.strokeStyle = 'rgba(180, 180, 220, 0.35)';
-          ctx.setLineDash([4, 6]);
-          ctx.beginPath();
-          ctx.arc(cx, cy, totalPx, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+          // Dim/dark boundary
+          if (totalPx > 0 && totalPx !== brightPx) {
+            ctx.strokeStyle = 'rgba(180, 180, 220, 0.35)';
+            ctx.setLineDash([4, 6]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, totalPx, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        });
       }
       ctx.setLineDash([]);
       ctx.restore();
@@ -2103,7 +2166,14 @@ export function BattleMap() {
   function handleTokenPointerDown(e: React.PointerEvent, token: MapToken) {
     e.stopPropagation();
     e.preventDefault();
-    if (isPlayerMode) return;
+    if (isPlayerMode) {
+      // Touch devices have no hover — tapping a token toggles a small readout
+      // card (name, HP, conditions). Not on the projector: nobody taps it.
+      if (!isProjectorMode) {
+        setInspectTokenId((cur) => (cur === token.id ? null : token.id));
+      }
+      return;
+    }
 
     // Cancel active move if clicking a different token
     if (activePcMove && token.id !== activePcMove.tokenId) {
@@ -2244,6 +2314,8 @@ export function BattleMap() {
 
   function handleViewportPointerDown(e: React.PointerEvent) {
     if (e.button !== 0) return;
+
+    setInspectTokenId(null);
 
     activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     viewportRef.current?.setPointerCapture(e.pointerId);
@@ -3722,7 +3794,72 @@ export function BattleMap() {
               </div>
             );
           })}
+
+          {/* Player tap-to-inspect card */}
+          {isPlayerMode && !isProjectorMode && inspectTokenId && (() => {
+            const tok = tokens.find((t) => t.id === inspectTokenId);
+            if (!tok) return null;
+            const ch = tok.characterId ? characters.find((c) => c.id === tok.characterId) : undefined;
+            const entry = !ch && tok.initiativeEntryId ? initiative.find((en) => en.id === tok.initiativeEntryId) : undefined;
+            const name = ch?.name || entry?.name || tok.label;
+            const hp = ch && ch.hp.max > 0
+              ? { cur: ch.hp.current, max: ch.hp.max }
+              : entry && (entry.maxHp ?? 0) > 0
+                ? { cur: entry.hp ?? 0, max: entry.maxHp! }
+                : null;
+            const conds = ch?.conditions ?? entry?.conditions ?? [];
+            const pos = tokenWorldPos(tok);
+            const size = tok.size * gridCellSize;
+            return (
+              <div
+                className="bm-inspect"
+                style={{
+                  left: pos.x + size / 2,
+                  top: pos.y + size + 6,
+                  transform: `translateX(-50%) scale(${1 / zoom})`,
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <div className="bm-inspect__name">{name}</div>
+                {hp && (
+                  <div className="bm-inspect__hp">
+                    {hp.cur} / {hp.max} <span>HP</span>
+                  </div>
+                )}
+                {conds.length > 0 ? (
+                  <div className="bm-inspect__conds">
+                    {conds.map((c) => {
+                      const def = getConditionDef(c);
+                      return (
+                        <div key={c.name} className={`bm-inspect__cond bm-inspect__cond--${def?.tier ?? 'caution'}`}>
+                          <span className="bm-inspect__cond-icon">{def?.icon ?? '◆'}</span>
+                          <span className="bm-inspect__cond-name">{c.name}</span>
+                          {c.rounds !== undefined && (
+                            <span className="bm-inspect__cond-rounds">{c.rounds} rnd</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="bm-inspect__none">No conditions</div>
+                )}
+              </div>
+            );
+          })()}
         </div>
+
+        {/* Combat turn banner — projector mode only */}
+        {isProjectorMode && turnBanner && (
+          <div className="bm-turn-banner">
+            <span className="bm-turn-banner__round">⚔ Round {turnBanner.round}</span>
+            <span className="bm-turn-banner__div" />
+            <span className="bm-turn-banner__now">{turnBanner.nowName}</span>
+            {turnBanner.nextName && (
+              <span className="bm-turn-banner__next">next {'·'} {turnBanner.nextName}</span>
+            )}
+          </div>
+        )}
 
         {/* Compass rose — projector mode only */}
         {isProjectorMode && (

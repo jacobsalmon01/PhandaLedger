@@ -11273,6 +11273,144 @@ input[type="number"] { -moz-appearance: textfield; }
   line-height: 1;
 }
 
+/* ── Projector combat turn banner ── */
+
+.bm-turn-banner {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 220;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 22px;
+  background: rgba(24, 21, 17, 0.92);
+  border: 1px solid var(--border-gold-dim);
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+  animation: bm-spawn-open 0.2s ease-out;
+}
+
+.bm-turn-banner__round {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.bm-turn-banner__div {
+  align-self: stretch;
+  width: 1px;
+  background: rgba(200, 164, 78, 0.25);
+}
+
+.bm-turn-banner__now {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-gold);
+  text-shadow: 0 0 12px rgba(200, 164, 78, 0.35);
+}
+
+.bm-turn-banner__next {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-style: italic;
+  color: var(--text-dim);
+}
+
+/* ── Player tap-to-inspect card ── */
+
+.bm-inspect {
+  position: absolute;
+  transform-origin: top center;
+  z-index: 150;
+  min-width: 148px;
+  max-width: 210px;
+  padding: 8px 10px;
+  background: rgba(24, 21, 17, 0.96);
+  border: 1px solid var(--border-gold-dim);
+  border-radius: 5px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  animation: bm-spawn-open 0.14s ease-out;
+}
+
+.bm-inspect__name {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-gold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-inspect__hp {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-parchment);
+  margin-top: 2px;
+}
+
+.bm-inspect__hp span {
+  font-size: 0.55rem;
+  color: var(--text-dim);
+}
+
+.bm-inspect__conds {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(200, 164, 78, 0.15);
+}
+
+.bm-inspect__cond {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+}
+
+.bm-inspect__cond-icon {
+  width: 14px;
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+.bm-inspect__cond-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bm-inspect__cond-rounds {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: var(--text-dim);
+}
+
+.bm-inspect__cond--danger  { color: #d46a6a; }
+.bm-inspect__cond--caution { color: var(--hp-wounded); }
+.bm-inspect__cond--arcane  { color: #74a7d0; }
+
+.bm-inspect__none {
+  margin-top: 4px;
+  font-family: var(--font-body);
+  font-size: 0.65rem;
+  font-style: italic;
+  color: var(--text-dim);
+}
+
 /* ── Token condition pips ── */
 
 .bm-token__conds {

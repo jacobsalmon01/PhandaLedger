@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useStore } from '../store/useStore';
 import { useCombatUi, combatUi, advanceTurn } from '../store/useCombatUi';
 import { npcNameSeries, type InitiativeEntry } from '../types/initiative';
+import { broadcastTurnBanner, isPlayerMode } from '../store/wsClient';
 import type { Character } from '../types/character';
 import { getConditionDef } from '../types/conditions';
 import { ConditionPicker } from './ConditionPicker';
@@ -107,6 +108,21 @@ export function CombatBoard() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [boardOpen, sortedIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Broadcast the turn banner to the projector whenever the active turn moves.
+  // Runs even while the board overlay is closed (hooks precede the early
+  // return), so ending combat clears the table display too.
+  useEffect(() => {
+    if (isPlayerMode) return;
+    broadcastTurnBanner(current
+      ? {
+          round,
+          nowName: displayName(current),
+          nextName: next && next.id !== current.id ? displayName(next) : null,
+        }
+      : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId, round, initiative, characters]);
 
   if (!boardOpen) return null;
 

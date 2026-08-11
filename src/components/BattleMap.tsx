@@ -3717,8 +3717,13 @@ export function BattleMap() {
                 ? { current: linkedEntry.hp ?? 0, max: linkedEntry.maxHp!, temp: 0 }
                 : null;
             const isDead = ch?.dead || (linkedEntry && (linkedEntry.maxHp ?? 0) > 0 && (linkedEntry.hp ?? 0) <= 0);
+            // Enemy/NPC HP is DM-only: hide the bar on the projector and player
+            // devices so a draining bar can't telegraph an enemy's remaining
+            // health. Party (PC) tokens still show HP to everyone; condition
+            // pips stay visible regardless.
+            const hideEnemyHp = (isProjectorMode || isPlayerMode) && !ch && !!linkedEntry;
             let hpBar: React.ReactNode = null;
-            if (hpView) {
+            if (hpView && !hideEnemyHp) {
               const hpPct = Math.max(0, Math.min(1, hpView.current / hpView.max));
               const tempPct = Math.min(1 - hpPct, hpView.temp / hpView.max);
               const barColor = hpPct <= 0.25 ? '#c0392b'
@@ -3784,7 +3789,7 @@ export function BattleMap() {
                   backgroundColor: token.color,
                 }}
                 onPointerDown={(e) => handleTokenPointerDown(e, token)}
-                title={linkedEntry ? `${linkedEntry.name}${hpView ? ` — ${hpView.current}/${hpView.max}` : ''}` : undefined}
+                title={linkedEntry ? `${linkedEntry.name}${hpView && !hideEnemyHp ? ` — ${hpView.current}/${hpView.max}` : ''}` : undefined}
               >
                 <span className="bm-token__label" style={{ fontSize }}>
                   {token.label}

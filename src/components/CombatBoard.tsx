@@ -114,11 +114,15 @@ export function CombatBoard() {
   // return), so ending combat clears the table display too.
   useEffect(() => {
     if (isPlayerMode) return;
+    // NPC names are DM-only lore — the table just sees "Enemy Turn" so the
+    // banner can't leak what the DM called the creature.
     broadcastTurnBanner(current
       ? {
           round,
-          nowName: displayName(current),
-          nextName: next && next.id !== current.id ? displayName(next) : null,
+          nowName: current.type === 'npc' ? 'Enemy Turn' : displayName(current),
+          nextName: next && next.id !== current.id
+            ? (next.type === 'npc' ? 'Enemy' : displayName(next))
+            : null,
         }
       : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps

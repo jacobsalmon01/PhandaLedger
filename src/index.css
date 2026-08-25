@@ -11273,6 +11273,24 @@ input[type="number"] { -moz-appearance: textfield; }
   line-height: 1;
 }
 
+/* ── Token lighting veil ──
+   Tokens standing in dim/dark cells get a shadow veil over the chip so they
+   sit in the scene's light, while the label, HP bar, and condition pips
+   (z-index 1–2) stay above it at full contrast — legible even in darkness. */
+.bm-token::before {
+  content: '';
+  position: absolute;
+  inset: -2px; /* cover the border ring too */
+  border-radius: 50%;
+  background: rgba(8, 8, 22, 0);
+  transition: background 0.25s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bm-token--light-dim::before  { background: rgba(8, 8, 22, 0.38); }
+.bm-token--light-dark::before { background: rgba(8, 8, 22, 0.62); }
+
 /* ── Vector wall drawing ── */
 
 .bm-viewport--wall {

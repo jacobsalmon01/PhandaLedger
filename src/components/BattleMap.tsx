@@ -16,7 +16,7 @@ import type { Character } from '../types/character';
 import { npcNameSeries, type InitiativeEntry } from '../types/initiative';
 import { getConditionDef } from '../types/conditions';
 import { uuid } from '../utils/uuid';
-import { wallSegments, visibilityPolygon, originInWall, polylineSegments, simplifyPolyline, distToSegment, type Point as VisPoint, type VisPolyPoint } from '../utils/visibility';
+import { wallSegments, visibilityPolygon, originInWall, polylineSegments, simplifyPolyline, distToSegment, pointInPolygon, type Point as VisPoint, type VisPolyPoint } from '../utils/visibility';
 
 
 // ── Zoom limits ─────────────────────────────────────────────────────────────
@@ -1700,6 +1700,82 @@ export function BattleMap() {
       ctx.strokeRect(x + 0.5, y + 0.5, gridCellSize - 1, gridCellSize - 1);
     }
   }, [fogMode, fogBrushPreview, imgSize, gridCellSize, gridOffsetX, gridOffsetY, cScale]);
+
+  // ── Per-token light level ──
+  // Mirrors the light-canvas math (ambient default → painted ambient cells →
+  // wall stamping → light sources with line-of-sight) so tokens standing in
+  // darkness dim with the scene instead of floating fully lit above it.
+  // Uses each token's committed grid cell, so a drag preview doesn't thrash it.
+  // Only non-bright levels are stored; absence means fully lit.
+  const tokenLightLevels = useMemo(() => {
+    const levels = new Map<string, 'dim' | 'dark'>();
+    if (!lightingEnabled || !imgSize.w) return levels;
+
+    const ambientMap = new Map<string, AmbientLightLevel>();
+    for (const entry of ambientLightCells) {
+      const colonIdx = entry.lastIndexOf(':');
+      if (colonIdx > 0) {
+        ambientMap.set(entry.substring(0, colonIdx), entry.substring(colonIdx + 1) as AmbientLightLevel);
+      }
+    }
+    const maskSet = new Set(lightMaskCells);
+    const gridGeom = { cellSize: gridCellSize, offsetX: gridOffsetX, offsetY: gridOffsetY };
+    const hasOccluders = lightMaskCells.length > 0 || wallLines.length > 0;
+
+    // Visibility polygon per light, computed lazily — only when a non-bright
+    // token is actually inside that light's radius.
+    const polyCache = new Map<string, VisPolyPoint[] | null>();
+    function lightPoly(id: string, origin: VisPoint, totalPx: number): VisPolyPoint[] | null {
+      if (!hasOccluders || originInWall(lightMaskCells, gridGeom, origin)) return null;
+      let poly = polyCache.get(id);
+      if (poly === undefined) {
+        poly = visibilityPolygon(origin, totalPx, [
+          ...wallSegments(lightMaskCells, gridGeom, origin, totalPx),
+          ...polylineSegments(wallLines, origin, totalPx),
+        ]);
+        polyCache.set(id, poly);
+      }
+      return poly;
+    }
+
+    for (const token of tokens) {
+      const cellKey = `${token.col},${token.row}`;
+      // Wall cells are stamped back to full darkness — no light reaches them.
+      if (maskSet.has(cellKey)) {
+        levels.set(token.id, 'dark');
+        continue;
+      }
+
+      let level: AmbientLightLevel = ambientMap.get(cellKey) ?? ambientLightDefault;
+      if (level !== 'bright') {
+        const tx = gridOffsetX + (token.col + 0.5) * gridCellSize;
+        const ty = gridOffsetY + (token.row + 0.5) * gridCellSize;
+        for (const ls of lightSources) {
+          const pos = getLightPos(ls);
+          const cx = gridOffsetX + (pos.col + 0.5) * gridCellSize;
+          const cy = gridOffsetY + (pos.row + 0.5) * gridCellSize;
+          const brightPx = (ls.brightRadius / 5) * gridCellSize;
+          const totalPx = ((ls.brightRadius + ls.dimRadius) / 5) * gridCellSize;
+          if (totalPx <= 0) continue;
+          const dist = Math.hypot(tx - cx, ty - cy);
+          if (dist > totalPx) continue;
+          const reach: AmbientLightLevel = dist <= brightPx ? 'bright' : 'dim';
+          if (reach === 'dim' && level === 'dim') continue; // no upgrade — skip LOS work
+          const poly = lightPoly(ls.id, { x: cx, y: cy }, totalPx);
+          if (poly && poly.length >= 3 && !pointInPolygon({ x: tx, y: ty }, poly)) continue;
+          if (reach === 'bright') {
+            level = 'bright';
+            break;
+          }
+          level = 'dim';
+        }
+      }
+      if (level !== 'bright') levels.set(token.id, level);
+    }
+    return levels;
+    // getLightPos only reads `tokens`, which is already a dep.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells, wallLines, tokens, imgSize.w, gridCellSize, gridOffsetX, gridOffsetY]);
 
   // ── Light canvas rendering ──
 
@@ -4014,6 +4090,8 @@ export function BattleMap() {
               );
             }
 
+            const litLevel = tokenLightLevels.get(token.id);
+
             return (
               <div
                 key={token.id}
@@ -4023,6 +4101,7 @@ export function BattleMap() {
                   isSelected && 'bm-token--selected',
                   token.hidden && 'bm-token--hidden',
                   isDead && 'bm-token--dead',
+                  litLevel && `bm-token--light-${litLevel}`,
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: pos.x, top: pos.y,

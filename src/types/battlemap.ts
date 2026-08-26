@@ -8,6 +8,9 @@ export interface MapToken {
   characterId?: string;        // PC tokens: links to Character.id
   initiativeEntryId?: string;  // NPC tokens: links to InitiativeEntry.id for HP/conditions
   hidden?: boolean; // DM-only: stripped from the player broadcast, never sent over WS
+  darkvision?: number; // feet; explicit per-token override. Unset falls back to the
+                        // linked Character's darkvision (if any), else 0 — lets NPC/
+                        // custom tokens (which have no Character) see in the dark too.
 }
 
 /** Vector wall: a polyline in image-pixel coordinates that blocks light.

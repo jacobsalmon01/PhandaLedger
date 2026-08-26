@@ -2020,13 +2020,16 @@ export function BattleMap() {
       }
     }
 
-    // Step 5: Darkvision — if a PC token with darkvision is selected, lighten dark→dim in their radius
+    // Step 5: Darkvision — if a token with darkvision is selected, lighten dark→dim in their radius.
+    // A token's own `darkvision` (set via the token toolbar) always wins; otherwise a PC token
+    // falls back to its linked Character's darkvision. NPC/custom tokens default to 0 unless
+    // given an explicit override, since they have no Character to inherit from.
     const dvTokenId = isProjectorMode ? projectorSelectedTokenId : selectedTokenId;
     if (dvTokenId) {
       const selToken = tokens.find((t) => t.id === dvTokenId);
-      if (selToken?.characterId) {
-        const ch = characters.find((c) => c.id === selToken.characterId);
-        const dv = ch?.darkvision || 0;
+      if (selToken) {
+        const ch = selToken.characterId ? characters.find((c) => c.id === selToken.characterId) : undefined;
+        const dv = selToken.darkvision != null ? selToken.darkvision : (ch?.darkvision || 0);
         if (dv > 0) {
           const cx = gridOffsetX + (selToken.col + 0.5) * gridCellSize;
           const cy = gridOffsetY + (selToken.row + 0.5) * gridCellSize;
@@ -3632,6 +3635,8 @@ export function BattleMap() {
                   const promoteTargets = batchActive ? batch : [selToken];
                   const previewNames = npcNameSeries(initiative, promoteName.trim() || 'Enemy', promoteTargets.length);
                   const labelBase = (selToken.label || '').replace(/\d+$/, '');
+                  const linkedCh = selToken.characterId ? characters.find((c) => c.id === selToken.characterId) : undefined;
+                  const inheritedDv = linkedCh?.darkvision || 0;
                   return (
                     <>
                     {promotable && (
@@ -3710,6 +3715,33 @@ export function BattleMap() {
                         <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 7s2.2-3.8 5.5-3.8S12.5 7 12.5 7s-2.2 3.8-5.5 3.8S1.5 7 1.5 7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.2"/></svg>
                       )}
                     </button>
+                    <div
+                      className="bm-toolbar__dv"
+                      title={
+                        selToken.darkvision != null
+                          ? `Darkvision override: ${selToken.darkvision} ft — clear to inherit`
+                          : `Darkvision: ${inheritedDv} ft${linkedCh ? ' (from character)' : ''} — set to override`
+                      }
+                    >
+                      <svg className="bm-toolbar__dv-icon" width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
+                        <path d="M7 1.3a5.7 5.7 0 105.7 5.7A4.5 4.5 0 017 1.3z" fill="currentColor" opacity="0.8"/>
+                      </svg>
+                      <input
+                        type="number"
+                        className="bm-toolbar__dv-input"
+                        min={0}
+                        step={5}
+                        placeholder={String(inheritedDv)}
+                        value={selToken.darkvision ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') { updateToken(selToken.id, { darkvision: undefined }); return; }
+                          const v = parseInt(raw, 10);
+                          if (!isNaN(v) && v >= 0) updateToken(selToken.id, { darkvision: v });
+                        }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                      />
+                    </div>
                     </>
                   );
                 })()}

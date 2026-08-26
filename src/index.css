@@ -10562,6 +10562,48 @@ input[type="number"] { -moz-appearance: textfield; }
   border-color: rgba(80, 200, 240, 0.5);
 }
 
+/* Per-token darkvision override */
+.bm-toolbar__dv {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 1px;
+  color: var(--text-dim);
+}
+
+.bm-toolbar__dv-icon {
+  flex-shrink: 0;
+}
+
+.bm-toolbar__dv-input {
+  width: 34px;
+  height: 22px;
+  border: 1px solid var(--border-inner);
+  background: var(--bg-input);
+  color: var(--text-parchment);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-align: center;
+  border-radius: 3px;
+  outline: none;
+  -moz-appearance: textfield;
+}
+
+.bm-toolbar__dv-input::placeholder {
+  color: var(--text-dim);
+  opacity: 0.6;
+}
+
+.bm-toolbar__dv-input::-webkit-inner-spin-button,
+.bm-toolbar__dv-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.bm-toolbar__dv-input:focus {
+  border-color: rgba(80, 200, 240, 0.5);
+}
+
 .bm-toolbar__fog-btn {
   width: 22px;
   height: 22px;

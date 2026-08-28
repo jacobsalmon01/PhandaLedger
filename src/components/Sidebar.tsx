@@ -10,6 +10,7 @@ import { combatUi } from '../store/useCombatUi';
 import { DiceRoller } from './DiceRoller';
 import { RestsSection } from './RestsSection';
 import { SpellCompendium } from './SpellCompendium';
+import { PrintSheetsModal } from './PrintSheetsModal';
 import { loadBattleMapExport } from '../store/useBattleMapStore';
 
 function SidebarPortrait({ ch }: { ch: Character }) {
@@ -45,9 +46,10 @@ function hpColor(ch: Character): string {
   return 'var(--hp-critical)';
 }
 
-function DmTools({ addCharacter, onShowCompendium, characters, selectedId, initiative, onImport }: {
+function DmTools({ addCharacter, onShowCompendium, onShowPrint, characters, selectedId, initiative, onImport }: {
   addCharacter: () => void;
   onShowCompendium: () => void;
+  onShowPrint: () => void;
   characters: Character[];
   selectedId: string | null;
   initiative: InitiativeEntry[];
@@ -68,6 +70,14 @@ function DmTools({ addCharacter, onShowCompendium, characters, selectedId, initi
           </button>
           <button className="btn-compendium" onClick={onShowCompendium}>
             ✦ Spell Compendium
+          </button>
+          <button
+            className="btn-print-sheets"
+            onClick={onShowPrint}
+            disabled={characters.length === 0}
+            title="Print paper character sheets for the party (PDF)"
+          >
+            ⎙ Print Sheets
           </button>
           <div className="ie-divider" />
           <ImportExportControls
@@ -97,6 +107,7 @@ export function Sidebar({ open, onNavigate, showBattleMap, onSetView }: SidebarP
   const { characters, selectedId, initiative, addCharacter, removeCharacter, selectCharacter, replaceParty } = useStore();
   const [pendingRemove, setPendingRemove] = useState<Character | null>(null);
   const [showCompendium, setShowCompendium] = useState(false);
+  const [showPrint, setShowPrint] = useState(false);
 
   const handleImport = useCallback((exported: PartyExport) => {
     replaceParty(exported);
@@ -211,10 +222,14 @@ export function Sidebar({ open, onNavigate, showBattleMap, onSetView }: SidebarP
       {showCompendium && (
         <SpellCompendium onClose={() => setShowCompendium(false)} />
       )}
+      {showPrint && (
+        <PrintSheetsModal characters={characters} onClose={() => setShowPrint(false)} />
+      )}
 
       <DmTools
         addCharacter={addCharacter}
         onShowCompendium={() => setShowCompendium(true)}
+        onShowPrint={() => setShowPrint(true)}
         characters={characters}
         selectedId={selectedId}
         initiative={initiative}

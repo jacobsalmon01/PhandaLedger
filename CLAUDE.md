@@ -86,6 +86,17 @@ Modals: `PortraitCropModal` (canvas drag/scroll crop), `ShortRestModal` (HP dist
 
 `NumericInput` is a small reusable wrapper that allows clearing a number field while the user is mid-edit.
 
+### Printed Character Sheets (Typst → PDF, in the browser)
+
+DM Tools → **Print Sheets** builds one duplex-ready PDF with a paper sheet per adventurer (front: stats, attacks, resources; back: spells, inventory, notes). The sheet is a **per-level snapshot**, not a per-session one: permanent values print (scores, max HP, slot counts, known spells, gold), and everything consumable (current HP, spent slots, used resources, conditions, death saves, inspiration, prepared-today) prints as empty boxes for pencil. No portrait. The DM's ledger stays the truth.
+
+- `src/print/sheetData.ts` — pure `Character → SheetData` builder. All D&D math lives here (reuses `character.ts` helpers). Unit-tested in `sheetData.test.ts`.
+- `src/print/sheet.typ` — the Typst template. Reads `/data.json` (`{ paper, characters: SheetData[] }`). Black ink only, Cinzel + Gentium Book Plus. Every character uses an even number of pages so duplex fronts stay fronts: when a sheet runs to an odd count (long spell list), a ruled "Notes (continued)" page is added — never a blank page. The front page measures its two columns (`context` + `measure`) and fills to the bottom with ruled lines when they fit, else falls back to a flowing layout. Introspection decisions are made *before* `1fr` fills, otherwise the layout oscillates ("did not converge"). Must stay compatible with **Typst 0.13** — that is what the WASM engine embeds. `sheet.test.ts` compiles it with the local `typst` CLI when one is on PATH (skipped otherwise) and asserts no convergence warnings.
+- `src/print/typstPdf.ts` — lazy-loads `@myriaddreamin/typst.ts` + the WASM compiler (~11 MB gzipped, once per session), registers the bundled fonts in `src/print/fonts/` (`assets: false` — never fetch from the CDN), maps `data.json` into the shadow FS, returns PDF bytes.
+- `src/components/PrintSheetsModal.tsx` — picker, Letter/A4, preview `<iframe>`, download / open-in-tab.
+
+The engine has no fallback fonts: any glyph outside Cinzel/Gentium prints as tofu, so the template uses text labels rather than symbol glyphs. Iterate on the design with `typst compile --root <dir> --font-path src/print/fonts --ignore-system-fonts` against a generated `data.json` — much faster than the browser loop.
+
 ### URL-Based Party Sharing
 
 `src/utils/shareUrl.ts` encodes party data (portraits stripped) into a URL hash (`#share=<base64url>`). Encoding: JSON → deflate-raw compress → base64url. On app mount, `App.tsx` detects the hash and shows `IncomingShareModal` to add or replace the party.

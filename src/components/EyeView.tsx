@@ -35,6 +35,7 @@ import {
   isCreatureKey,
   raceHeightFt,
   eyeHeightForHeightFt,
+  figureLiftFt,
   creaturePose,
   creatureFacing,
   facingToRotationY,
@@ -246,6 +247,39 @@ function makeCreature(template: THREE.Object3D, lay: boolean): THREE.Group {
   g.add(turn);
   g.userData.turn = turn;
   return g;
+}
+
+/**
+ * For a figure in the air: a faint line down to the floor and a shadow on it,
+ * so its height reads at a glance. Hidden when the figure is on the ground.
+ */
+function setDrop(g: THREE.Group, lift: number): void {
+  let drop = g.userData.drop as THREE.Group | undefined;
+  if (!drop) {
+    if (lift <= 0) return;
+    drop = new THREE.Group();
+    const line = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.04, 1, 6),
+      new THREE.MeshBasicMaterial({ color: 0xd9c9a8, transparent: true, opacity: 0.45, depthWrite: false }),
+    );
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.9, 24),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    drop.add(line, shadow);
+    drop.userData.line = line;
+    drop.userData.shadow = shadow;
+    g.add(drop);
+    g.userData.drop = drop;
+  }
+  drop.visible = lift > 0;
+  if (lift <= 0) return;
+  const line = drop.userData.line as THREE.Mesh;
+  const shadow = drop.userData.shadow as THREE.Mesh;
+  line.scale.y = lift;
+  line.position.y = -lift / 2;
+  shadow.position.y = -lift + 0.05;
 }
 
 async function fetchModel(key: string): Promise<THREE.Object3D | null> {
@@ -555,7 +589,10 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       if (!entry) continue;
       entry.floor = stepFloor(floorsAt(w, pos.x, pos.z), entry, pos.x, pos.z) ?? entry.floor ?? 0;
       entry.at = { x: pos.x, z: pos.z };
-      entry.group.position.set(pos.x, entry.floor, pos.z);
+      const lift = figureLiftFt(t, st?.down ?? false);
+      entry.group.position.set(pos.x, entry.floor + lift, pos.z);
+      entry.group.userData.lift = lift;
+      setDrop(entry.group, lift);
       const turn = entry.group.userData.turn as THREE.Group | undefined;
       if (turn && st) {
         const target = facingToRotationY(creatureFacing(t, st, px, party, meta.wallLines));
@@ -578,9 +615,9 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
     for (const ls of meta.lightSources as MapLightSource[]) {
       const carrier = ls.attachedTokenId ? meta.tokens.find((t) => t.id === ls.attachedTokenId) : undefined;
       const p = toModel(carrier ? tokenCenterPx(grid, carrier) : cellCenterPx(grid, ls.col, ls.row));
-      const floor = carrier && own && carrier.id === own.id && viewRef.current.floor != null
+      const floor = (carrier && own && carrier.id === own.id && viewRef.current.floor != null
         ? viewRef.current.floor
-        : pickFloor(floorsAt(w, p.x, p.z)) ?? 0;
+        : pickFloor(floorsAt(w, p.x, p.z)) ?? 0) + (carrier ? figureLiftFt(carrier) : 0);
       const reach = (ls.brightRadius || 0) + (ls.dimRadius || 0);
       if (reach <= 0) continue;
       const light = new THREE.PointLight(0xffb070, ls.brightRadius > 0 ? 70 : 30, reach, 1.35);
@@ -597,7 +634,8 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       viewRef.current.at = { x: target.x, z: target.z };
       // A party member sees from their own eye level (a halfling's view is lower than a human's)
       const ownHeight = ownCharacter ? raceHeightFt(ownCharacter.race) : null;
-      const eye = new THREE.Vector3(target.x, floor + (ownHeight ? eyeHeightForHeightFt(ownHeight) : eyeHeightFt(own.size)), target.z);
+      // A flying or levitating token sees from that height above the floor
+      const eye = new THREE.Vector3(target.x, floor + figureLiftFt(own) + (ownHeight ? eyeHeightForHeightFt(ownHeight) : eyeHeightFt(own.size)), target.z);
       if (rootRef.current) rootRef.current.dataset.eyeFt = String(Math.round((ownHeight ? eyeHeightForHeightFt(ownHeight) : eyeHeightFt(own.size)) * 100) / 100);
       if (!viewRef.current.aimed) {
         // First look: toward the nearest creature in view range (party members
@@ -629,6 +667,10 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       // Exposed for tests: how many creatures show as models, and their facings in degrees
       const figures = [...w.markers.entries()].filter(([, m]) => m.group.userData.turn);
       rootRef.current.dataset.figures = String(figures.length);
+      rootRef.current.dataset.lifts = [...w.markers.entries()]
+        .filter(([, m]) => (m.group.userData.lift ?? 0) > 0)
+        .map(([id, m]) => `${id}:${m.group.userData.lift}`)
+        .join(' ');
       rootRef.current.dataset.party = [...w.markers.entries()]
         .filter(([, m]) => m.group.userData.look === 'mannequin')
         .map(([id, m]) => `${id}:${(m.group.userData.appearance as string).split('|')[3]}`)

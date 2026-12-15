@@ -303,6 +303,16 @@ export function raceHeightFt(race: string | undefined): number {
   return DEFAULT_HEIGHT_FT;
 }
 
+/**
+ * How far above the floor a figure is drawn: its token's height setting, except
+ * that a creature that is down (0 HP, unconscious, prone) has fallen to the floor.
+ */
+export function figureLiftFt(token: Pick<MapToken, 'elevation'>, down = false): number {
+  if (down) return 0;
+  const e = token.elevation ?? 0;
+  return Number.isFinite(e) && e > 0 ? e : 0;
+}
+
 /** Eye level for a person of this height (eyes sit about 8% below the crown). */
 export function eyeHeightForHeightFt(heightFt: number): number {
   return Math.max(1.2, heightFt * 0.92);

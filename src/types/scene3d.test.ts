@@ -19,6 +19,7 @@ import {
   visibleToPlayers,
   raceHeightFt,
   eyeHeightForHeightFt,
+  figureLiftFt,
 } from './scene3d';
 
 function starter() {
@@ -262,5 +263,16 @@ describe('race heights', () => {
   it('puts the eyes just under the crown', () => {
     expect(eyeHeightForHeightFt(6)).toBeCloseTo(5.52);
     expect(eyeHeightForHeightFt(3)).toBeCloseTo(2.76);
+  });
+});
+
+describe('figureLiftFt', () => {
+  it('lifts a flying token by its height setting', () => {
+    expect(figureLiftFt({ elevation: 30 })).toBe(30);
+    expect(figureLiftFt({})).toBe(0);
+    expect(figureLiftFt({ elevation: -5 })).toBe(0);
+  });
+  it('drops a downed creature to the floor', () => {
+    expect(figureLiftFt({ elevation: 30 }, true)).toBe(0);
   });
 });

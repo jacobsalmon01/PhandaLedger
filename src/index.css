@@ -16090,3 +16090,20 @@ body.projector-mode {
 }
 .bm-figure-menu__dir:hover { border-color: rgba(201, 168, 76, 0.8); }
 .bm-figure-menu__dir--on { background: rgba(201, 168, 76, 0.85); color: #1a140d; border-color: #c9a84c; }
+
+/* Token height badge (flying, levitating, on a ledge): visible to everyone */
+.bm-token__elev {
+  position: absolute;
+  top: -0.35em;
+  right: -0.45em;
+  padding: 0.05em 0.35em;
+  border-radius: 0.7em;
+  background: rgba(20, 16, 12, 0.88);
+  border: 1px solid #c9a84c;
+  color: #f0d98a;
+  font-family: var(--font-body);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+}

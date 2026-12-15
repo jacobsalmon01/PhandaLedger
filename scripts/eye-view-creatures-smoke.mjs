@@ -15,6 +15,7 @@
  *     combat on the combat board, awake ones turn to the nearest party member
  *     while Guh (pinned) and the downed ogre do not
  *   - the DM's 3D figure menu works and a facing change reaches the player
+ *   - a token height set by the DM lifts the figure in the player's view
  * Screenshots go to tmp/screenshots/creatures-*.png.
  */
 import { chromium } from '@playwright/test';
@@ -194,6 +195,15 @@ try {
   await dm.screenshot({ path: path.join(OUT, 'creatures-dm-after.png') });
   assert.ok(near(f[id('Ogre 3')].deg, 180), 'DM facing change reaches the player');
   assert.ok(near(f[id('Ogre 1')].deg, byLabel('Ogre 1').facing), 'after combat creatures return to their placed facing');
+
+  // DM lifts Ogre 3 20 ft off the floor from the token toolbar; the player's view follows
+  await dm.keyboard.press('Escape');
+  await dm.locator('.bm-token', { hasText: 'Ogre 3' }).first().click({ force: true });
+  await dm.getByLabel('Height above the floor (ft)').fill('20');
+  const lifts = async () => (await view.getAttribute('data-lifts')) ?? '';
+  for (let i = 0; i < 20 && !(await lifts()).includes(`${id('Ogre 3')}:20`); i++) await player.waitForTimeout(400);
+  assert.ok((await lifts()).includes(`${id('Ogre 3')}:20`), 'height set by the DM reaches the player view');
+  assert.equal(await dm.locator('.bm-token__elev').count(), 1, 'the map shows a height badge');
 
   await player.keyboard.press('Escape');
   assert.deepEqual(errors, [], 'no page errors');

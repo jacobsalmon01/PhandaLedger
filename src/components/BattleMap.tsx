@@ -3829,6 +3829,30 @@ export function BattleMap() {
                         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                       />
                     </div>
+                    <div
+                      className="bm-toolbar__dv bm-toolbar__elev"
+                      title={(selToken.elevation ?? 0) > 0
+                        ? `Height: ${selToken.elevation} ft above the floor — clear for the ground`
+                        : 'Height above the floor in feet (flying, levitating, up on a ledge)'}
+                    >
+                      <svg className="bm-toolbar__dv-icon" width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
+                        <path d="M7 12.5V2.5M3.2 6.2L7 2.4l3.8 3.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                      <input
+                        type="number"
+                        className="bm-toolbar__dv-input"
+                        aria-label="Height above the floor (ft)"
+                        min={0}
+                        step={5}
+                        placeholder="0"
+                        value={selToken.elevation ?? ''}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value, 10);
+                          updateToken(selToken.id, { elevation: !isNaN(v) && v > 0 ? v : undefined });
+                        }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                      />
+                    </div>
                     </>
                   );
                 })()}
@@ -4251,6 +4275,11 @@ export function BattleMap() {
                 <span className="bm-token__label" style={{ fontSize }}>
                   {token.label}
                 </span>
+                {(token.elevation ?? 0) > 0 && (
+                  <span className="bm-token__elev" style={{ fontSize: Math.max(7, size * 0.2) }} title={`${token.elevation} ft up`}>
+                    {'\u2191'}{token.elevation}
+                  </span>
+                )}
                 {hpBar}
                 {condPips}
               </div>

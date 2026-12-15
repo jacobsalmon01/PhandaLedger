@@ -32,6 +32,8 @@ import {
   yawToward,
   isNotFloor,
   isCreatureKey,
+  raceHeightFt,
+  eyeHeightForHeightFt,
   creaturePose,
   creatureFacing,
   facingToRotationY,
@@ -185,6 +187,46 @@ function makeMarker(token: MapToken): THREE.Group {
   const label = labelSprite(token.label || '');
   label.position.y = h + 0.3;
   g.add(label);
+  return g;
+}
+
+/**
+ * A party member: the plain clay mannequin from the kit's viewers (6 ft tall as
+ * built), scaled to the character's height and tinted with the token colour.
+ * Ellipsoid parts: [x, y, z] centre, height, [width, depth], in feet.
+ */
+const MANNEQUIN: Array<[[number, number, number], number, [number, number]]> = [
+  [[0, 5.55, 0], 0.9, [0.35, 0.38]],     // head
+  [[0, 4.97, 0], 0.42, [0.22, 0.23]],    // neck
+  [[0, 4.1, 0], 1.86, [0.8, 0.44]],      // torso
+  [[0, 3.22, 0], 0.83, [0.64, 0.43]],    // hips
+  ...[-1, 1].flatMap((s): Array<[[number, number, number], number, [number, number]]> => [
+    [[s * 0.34, 2.24, 0], 1.92, [0.32, 0.32]],        // thigh
+    [[s * 0.34, 0.92, 0], 1.68, [0.235, 0.24]],       // shin
+    [[s * 0.34, 0.155, -0.12], 0.31, [0.264, 0.47]],  // foot
+    [[s * 0.82, 4.1, 0], 1.45, [0.219, 0.25]],        // upper arm
+    [[s * 0.875, 3.12, -0.07], 1.05, [0.175, 0.2]],   // forearm
+    [[s * 0.88, 2.57, -0.11], 0.49, [0.16, 0.17]],    // hand
+  ]),
+];
+let mannequinPart: THREE.SphereGeometry | null = null;
+
+function makeMannequin(color: string, label: string, heightFt: number): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  mannequinPart ??= new THREE.SphereGeometry(1, 14, 10);
+  const clay = new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#799749'), roughness: 0.9 });
+  for (const [[x, y, z], h, [w, d]] of MANNEQUIN) {
+    const m = new THREE.Mesh(mannequinPart, clay);
+    m.scale.set(w, h / 2, d);
+    m.position.set(x, y, z);
+    body.add(m);
+  }
+  body.scale.setScalar(heightFt / 6);
+  g.add(body);
+  const tag = labelSprite(label || '');
+  tag.position.y = heightFt + 0.3;
+  g.add(tag);
   return g;
 }
 
@@ -491,16 +533,24 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       const st = kind ? stateOf(t) : null;
       const look = kind && st ? creaturePose(kind, st) : null;
       const template = look ? model(look.key) : null;
+      const member = t.characterId ? characters.find((c) => c.id === t.characterId) : undefined;
+      const heightFt = member ? raceHeightFt(member.race) : 0;
       const appearance = look && template
         ? `c|${look.key}|${look.lay}|${t.label}`
-        : `p|${t.size}|${t.color}|${t.label}`;
+        : member
+          ? `m|${t.color}|${t.label}|${heightFt.toFixed(2)}`
+          : `p|${t.size}|${t.color}|${t.label}`;
       const prev = w.markers.get(t.id);
       let entry = prev;
       if (!prev || prev.group.userData.appearance !== appearance) {
         if (prev) w.scene.remove(prev.group);
-        const group = look && template ? makeCreature(template, look.lay, t.label) : makeMarker(t);
+        const group = look && template
+          ? makeCreature(template, look.lay, t.label)
+          : member
+            ? makeMannequin(t.color, t.label, heightFt)
+            : makeMarker(t);
         group.userData.appearance = appearance;
-        group.userData.look = look && template ? `${look.key}${look.lay ? '/lying' : ''}` : 'pillar';
+        group.userData.look = look && template ? `${look.key}${look.lay ? '/lying' : ''}` : member ? 'mannequin' : 'pillar';
         // Keep the old floor and facing so a pose change doesn't jump or spin
         entry = { group, floor: prev?.floor ?? null, at: prev?.at ?? null, yaw: prev?.yaw ?? 0, yawTarget: prev?.yawTarget ?? null };
         w.markers.set(t.id, entry);
@@ -549,7 +599,10 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       const floor = stepFloor(floorsAt(w, target.x, target.z), viewRef.current, target.x, target.z) ?? viewRef.current.floor ?? 0;
       viewRef.current.floor = floor;
       viewRef.current.at = { x: target.x, z: target.z };
-      const eye = new THREE.Vector3(target.x, floor + eyeHeightFt(own.size), target.z);
+      // A party member sees from their own eye level (a halfling's view is lower than a human's)
+      const ownHeight = ownCharacter ? raceHeightFt(ownCharacter.race) : null;
+      const eye = new THREE.Vector3(target.x, floor + (ownHeight ? eyeHeightForHeightFt(ownHeight) : eyeHeightFt(own.size)), target.z);
+      if (rootRef.current) rootRef.current.dataset.eyeFt = String(Math.round((ownHeight ? eyeHeightForHeightFt(ownHeight) : eyeHeightFt(own.size)) * 100) / 100);
       if (!viewRef.current.aimed) {
         // First look: toward the nearest creature in view range (party members
         // only when no creature is near), else north
@@ -580,13 +633,17 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       // Exposed for tests: how many creatures show as models, and their facings in degrees
       const figures = [...w.markers.entries()].filter(([, m]) => m.group.userData.turn);
       rootRef.current.dataset.figures = String(figures.length);
+      rootRef.current.dataset.party = [...w.markers.entries()]
+        .filter(([, m]) => m.group.userData.look === 'mannequin')
+        .map(([id, m]) => `${id}:${(m.group.userData.appearance as string).split('|')[3]}`)
+        .join(' ');
       rootRef.current.dataset.facings = figures
         .map(([id, m]) => `${id}:${Math.round((((-(m.yawTarget ?? 0) * 180) / Math.PI) % 360 + 360) % 360)}:${m.group.userData.look}`)
         .join(' ');
     }
     draw();
     kick();
-  }, [meta, own, status.kind, darkvisionFt, visibleTokens, kinds, combat, initiative, modelsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [meta, own, status.kind, darkvisionFt, visibleTokens, kinds, combat, initiative, modelsLoaded, characters, ownCharacter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Look around by dragging ──
   useEffect(() => {

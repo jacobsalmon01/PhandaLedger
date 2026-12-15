@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import {
   useBattleMapStore,
@@ -9,7 +9,11 @@ import {
 import { triggerDownload } from '../utils/importExport';
 import { useStore } from '../store/useStore';
 import { useCombatUi } from '../store/useCombatUi';
-import { isPlayerMode, isProjectorMode, broadcastProjectorViewport, onProjectorViewportReceived, onTurnBannerReceived, type TurnBanner } from '../store/wsClient';
+import { isPlayerMode, isProjectorMode, broadcastProjectorViewport, onProjectorViewportReceived, onTurnBannerReceived, onScene3dInfo, type TurnBanner } from '../store/wsClient';
+import type { Scene3DInfo } from '../types/scene3d';
+
+// three.js lives in this chunk; it only loads when a player opens the eye view.
+const EyeView = lazy(() => import('./EyeView'));
 import type { ProjectorViewport, ProjectorViewportFrame } from '../store/wsClient';
 import type { MapToken, MapTemplate, MapLightSource, AmbientLightLevel } from '../types/battlemap';
 import type { Character } from '../types/character';
@@ -651,6 +655,7 @@ function SceneMenu({
                     <span className="bm-scene-row__meta">
                       {s.tokenCount} token{s.tokenCount === 1 ? '' : 's'}
                       {s.npcCount > 0 && <> {'·'} {s.npcCount} foe{s.npcCount === 1 ? '' : 's'}</>}
+                      {s.has3d && <> {'·'} 3D</>}
                       {' '}{'·'} {fmtDate(s.savedAt)}
                     </span>
                   </div>
@@ -1207,8 +1212,14 @@ export function BattleMap() {
     lightBordersDm, lightBordersPlayer, lightFlicker, setLightBorders,
     wallLines, addWallLine, removeWallLine,
   } = useBattleMapStore();
-  const { characters, initiative, replaceNpcEntries, addInitiativeEntry } = useStore();
+  const { characters, initiative, replaceNpcEntries, addInitiativeEntry, selectedId } = useStore();
   const { activeId: activeTurnId } = useCombatUi();
+
+  // ── Player eye view (3D, from the player's own token) ──
+  const [scene3dInfo, setScene3dInfo] = useState<Scene3DInfo | null>(null);
+  const [eyeViewOpen, setEyeViewOpen] = useState(false);
+  useEffect(() => (isPlayerMode && !isProjectorMode ? onScene3dInfo(setScene3dInfo) : undefined), []);
+  const ownTokenOnMap = !!selectedId && tokens.some((t) => t.characterId === selectedId);
 
   // ── View state ──
   const [zoom, setZoom] = useState(1);
@@ -3813,6 +3824,17 @@ export function BattleMap() {
               </button>
             </div>
             <span className="bm-toolbar__div" />
+            {scene3dInfo && (
+              <button
+                className="bm-toolbar__icon-btn bm-toolbar__icon-btn--gold bm-eye-btn"
+                onClick={() => setEyeViewOpen(true)}
+                disabled={!ownTokenOnMap}
+                title={ownTokenOnMap ? 'See from my token (3D)' : 'Your character has no token on this map'}
+                aria-label="See from my token"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/><circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.3"/></svg>
+              </button>
+            )}
             <button
               className={`bm-toolbar__icon-btn${measureMode ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--blue' : ''}`}
               onClick={() => { setMeasureMode(!measureMode); setMeasureStart(null); setMeasureEnd(null); }}
@@ -3822,6 +3844,13 @@ export function BattleMap() {
             </button>
           </div>
         </div>
+      )}
+
+      {eyeViewOpen && scene3dInfo && createPortal(
+        <Suspense fallback={<div className="eye-view"><div className="eye-view__note">Loading the 3D map…</div></div>}>
+          <EyeView onClose={() => setEyeViewOpen(false)} />
+        </Suspense>,
+        document.body,
       )}
 
       {/* Map viewport */}

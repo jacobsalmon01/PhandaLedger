@@ -20,7 +20,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import os from 'os';
-import { randomBytes } from 'crypto';
+import { randomBytes, createHash } from 'crypto';
 import qrcode from 'qrcode-terminal';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +38,19 @@ const DM_TOKEN = randomBytes(3).toString('hex'); // e.g. "a3f9c1"
 
 const app = express();
 app.use(express.static(DIST));
+
+// The current map's 3D model, for a player's "see from my token" view. Players
+// fetch it only when they open that view, so phones don't download megabytes
+// they never use. It holds geometry only — creatures and lights come from the
+// live battle map stream, which already has hidden tokens removed.
+app.get('/battle-map-3d', (_req, res) => {
+  if (!latest3d) {
+    res.status(404).json({ error: 'No 3D model for the current map' });
+    return;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.type('application/json').send(latest3d.json);
+});
 // SPA fallback — all routes serve index.html (Express 5 wildcard syntax)
 app.get('/{*path}', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
 
@@ -53,6 +66,25 @@ let latestState = null;
 /** Battle map state cached for late-joining players. */
 let latestBattleMap = null;
 let latestBattleMapImage = null;
+
+/** Current map's 3D package: { json, info } or null. Set by the DM, served on demand. */
+let latest3d = null;
+
+function set3d(payload) {
+  if (payload && payload.kind === 'scene-3d' && payload.model && typeof payload.model.format === 'string') {
+    const json = JSON.stringify(payload);
+    latest3d = {
+      json,
+      info: {
+        format: payload.model.format,
+        bytes: Buffer.byteLength(json),
+        stamp: createHash('sha256').update(json).digest('hex').slice(0, 16),
+      },
+    };
+  } else {
+    latest3d = null;
+  }
+}
 
 /** Projector viewport cached for late-joining projector clients. */
 let latestProjectorViewport = null;
@@ -118,9 +150,17 @@ wss.on('connection', (ws, req) => {
           const sizeKB = Math.round(JSON.stringify(msg.payload).length / 1024);
           console.log(`  ↑ Battle map image from DM (${sizeKB} KB) — broadcasting to ${players.size} player(s)`);
           broadcastPlayers({ type: 'battle_map_image', payload: latestBattleMapImage });
+        } else if (msg.type === 'battle_map_3d') {
+          set3d(msg.payload);
+          const sizeKB = latest3d ? Math.round(latest3d.info.bytes / 1024) : 0;
+          console.log(latest3d
+            ? `  ↑ 3D model from DM (${latest3d.info.format}, ${sizeKB} KB) — announcing to ${players.size} player(s)`
+            : '  ↑ 3D model removed by DM');
+          broadcastPlayers({ type: 'battle_map_3d_info', payload: latest3d?.info ?? null });
         } else if (msg.type === 'battle_map_clear') {
           latestBattleMap = null;
           latestBattleMapImage = null;
+          latest3d = null;
           latestProjectorViewport = null;
           console.log(`  ↑ Battle map cleared by DM — broadcasting to ${players.size} player(s)`);
           broadcastPlayers({ type: 'battle_map_clear' });
@@ -159,6 +199,9 @@ wss.on('connection', (ws, req) => {
     }
     if (latestBattleMap) {
       send(ws, { type: 'battle_map', payload: latestBattleMap });
+    }
+    if (latest3d) {
+      send(ws, { type: 'battle_map_3d_info', payload: latest3d.info });
     }
     if (latestProjectorViewport) {
       send(ws, { type: 'projector_viewport', payload: latestProjectorViewport });

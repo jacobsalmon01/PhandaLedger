@@ -3,12 +3,14 @@ import type { MapToken, MapTemplate, AmbientLightLevel, MapLightSource, WallLine
 import type { InitiativeEntry } from '../types/initiative';
 import { uuid } from '../utils/uuid';
 import { stripHiddenTokens } from '../utils/battlemapVisibility';
+import { validateScene3D, type Scene3DPackage } from '../types/scene3d';
 import {
   isPlayerMode,
   isProjectorMode,
   broadcastBattleMap,
   broadcastBattleMapImage,
   broadcastBattleMapClear,
+  broadcastBattleMap3d,
   onBattleMapReceived,
   onBattleMapImageReceived,
   onBattleMapCleared,
@@ -140,16 +142,21 @@ function persist() {
 const DB_NAME = 'phandaLedger';
 const IMG_STORE = 'battleMapImages';
 const SCENE_STORE = 'battleMapScenes';
+/** Optional 3D packages: 'current' for the live map, `scene:<id>` per saved scene. */
+const MODEL_STORE = 'battleMapModels';
 
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 2);
+    const req = indexedDB.open(DB_NAME, 3);
     req.onupgradeneeded = () => {
       if (!req.result.objectStoreNames.contains(IMG_STORE)) {
         req.result.createObjectStore(IMG_STORE);
       }
       if (!req.result.objectStoreNames.contains(SCENE_STORE)) {
         req.result.createObjectStore(SCENE_STORE);
+      }
+      if (!req.result.objectStoreNames.contains(MODEL_STORE)) {
+        req.result.createObjectStore(MODEL_STORE);
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -197,6 +204,34 @@ async function deleteImage() {
   } catch { /* */ }
 }
 
+// ── 3D model for the live map (DM side) ─────────────────────────────────────
+// Kept outside BattleMapState: it can be megabytes and must not ride along on
+// every metadata broadcast. Players never receive it over the socket; the
+// server hands it out on request (see server/index.js, GET /battle-map-3d).
+
+let currentModel: Scene3DPackage | null = null;
+const modelListeners = new Set<() => void>();
+
+function setCurrentModel(pkg: Scene3DPackage | null, persistIt = true) {
+  currentModel = pkg;
+  if (isPlayerMode) return;
+  broadcastBattleMap3d(pkg);
+  if (persistIt) {
+    openDB().then((db) => {
+      const store = db.transaction(MODEL_STORE, 'readwrite').objectStore(MODEL_STORE);
+      if (pkg) store.put(pkg, 'current'); else store.delete('current');
+    }).catch(() => { /* */ });
+  }
+  modelListeners.forEach((l) => l());
+}
+
+/** DM: whether the live map has a 3D model attached. */
+export function hasCurrentModel(): boolean { return currentModel !== null; }
+export function onCurrentModelChange(l: () => void): () => void {
+  modelListeners.add(l);
+  return () => modelListeners.delete(l);
+}
+
 // ── Hydration ────────────────────────────────────────────────────────────────
 
 if (!isPlayerMode) {
@@ -219,6 +254,14 @@ if (!isPlayerMode) {
 
   // Queue initial metadata broadcast
   broadcastBattleMap(playerVisibleMeta());
+
+  // Restore and announce the live map's 3D model, if any
+  openDB().then((db) => idbReq<unknown>(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).get('current')))
+    .then((raw) => {
+      const pkg = validateScene3D(raw);
+      if (pkg) setCurrentModel(pkg, false);
+    })
+    .catch(() => { /* */ });
 }
 
 // ── Player WS listeners ──────────────────────────────────────────────────────
@@ -269,6 +312,8 @@ function _setMapImage(dataUrl: string) {
   state = { ...state, mapImage: dataUrl, fogEnabled: false, fogRevealed: [], lightingEnabled: false, ambientLightDefault: 'bright' as AmbientLightLevel, ambientLightCells: [], lightSources: [], lightMaskCells: [] };
   persist();
   if (!isPlayerMode) {
+    // A new picture means the old 3D model no longer matches it.
+    if (currentModel) setCurrentModel(null);
     saveImage(dataUrl);
     broadcastBattleMapImage(dataUrl);
     _broadcastMeta();
@@ -496,6 +541,7 @@ function _clearMap() {
   state = { ...DEFAULTS };
   persist();
   if (!isPlayerMode) {
+    if (currentModel) setCurrentModel(null);
     deleteImage();
     broadcastBattleMapClear();
   }
@@ -533,6 +579,7 @@ export interface SceneSummary {
   savedAt: number;
   tokenCount: number;
   npcCount: number;
+  has3d: boolean;
 }
 
 interface SceneRecord {
@@ -545,13 +592,14 @@ interface SceneRecord {
 
 const sceneImgKey = (id: string) => `scene:${id}`;
 
-function toSummary(rec: SceneRecord): SceneSummary {
+function toSummary(rec: SceneRecord, has3d = false): SceneSummary {
   return {
     id: rec.id,
     name: rec.name,
     savedAt: rec.savedAt,
     tokenCount: rec.meta.tokens.length,
     npcCount: rec.npcInitiative?.length ?? 0,
+    has3d,
   };
 }
 
@@ -561,8 +609,11 @@ export async function listScenes(): Promise<SceneSummary[]> {
     const recs = await idbReq<SceneRecord[]>(
       db.transaction(SCENE_STORE, 'readonly').objectStore(SCENE_STORE).getAll(),
     );
+    const modelKeys = new Set(
+      (await idbReq<IDBValidKey[]>(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).getAllKeys())).map(String),
+    );
     return recs
-      .map(toSummary)
+      .map((r) => toSummary(r, modelKeys.has(sceneImgKey(r.id))))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   } catch {
     return [];
@@ -575,11 +626,12 @@ export async function saveSceneAs(name: string, npcInitiative: InitiativeEntry[]
   const rec: SceneRecord = { id: uuid(), name, savedAt: Date.now(), meta: persistable(), npcInitiative };
   try {
     const db = await openDB();
-    const tx = db.transaction([SCENE_STORE, IMG_STORE], 'readwrite');
+    const tx = db.transaction([SCENE_STORE, IMG_STORE, MODEL_STORE], 'readwrite');
     tx.objectStore(SCENE_STORE).put(rec, rec.id);
     tx.objectStore(IMG_STORE).put(state.mapImage, sceneImgKey(rec.id));
+    if (currentModel) tx.objectStore(MODEL_STORE).put(currentModel, sceneImgKey(rec.id));
     await idbTxDone(tx);
-    return toSummary(rec);
+    return toSummary(rec, !!currentModel);
   } catch {
     return null;
   }
@@ -595,9 +647,11 @@ export async function overwriteScene(id: string, npcInitiative: InitiativeEntry[
     );
     if (!existing) return false;
     const rec: SceneRecord = { ...existing, savedAt: Date.now(), meta: persistable(), npcInitiative };
-    const tx = db.transaction([SCENE_STORE, IMG_STORE], 'readwrite');
+    const tx = db.transaction([SCENE_STORE, IMG_STORE, MODEL_STORE], 'readwrite');
     tx.objectStore(SCENE_STORE).put(rec, id);
     tx.objectStore(IMG_STORE).put(state.mapImage, sceneImgKey(id));
+    if (currentModel) tx.objectStore(MODEL_STORE).put(currentModel, sceneImgKey(id));
+    else tx.objectStore(MODEL_STORE).delete(sceneImgKey(id));
     await idbTxDone(tx);
     return true;
   } catch {
@@ -624,9 +678,10 @@ export async function renameScene(id: string, name: string): Promise<boolean> {
 export async function deleteScene(id: string): Promise<boolean> {
   try {
     const db = await openDB();
-    const tx = db.transaction([SCENE_STORE, IMG_STORE], 'readwrite');
+    const tx = db.transaction([SCENE_STORE, IMG_STORE, MODEL_STORE], 'readwrite');
     tx.objectStore(SCENE_STORE).delete(id);
     tx.objectStore(IMG_STORE).delete(sceneImgKey(id));
+    tx.objectStore(MODEL_STORE).delete(sceneImgKey(id));
     await idbTxDone(tx);
     return true;
   } catch {
@@ -651,7 +706,11 @@ export async function loadScene(id: string): Promise<{ npcInitiative: Initiative
     const img = await idbReq<string | undefined>(
       db.transaction(IMG_STORE, 'readonly').objectStore(IMG_STORE).get(sceneImgKey(id)),
     );
+    const model = validateScene3D(await idbReq<unknown>(
+      db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).get(sceneImgKey(id)),
+    ));
     state = { ...DEFAULTS, ...rec.meta, mapImage: img ?? null };
+    setCurrentModel(model);
     persist();
     if (img) {
       saveImage(img);
@@ -682,6 +741,8 @@ export interface SceneLibraryExport {
     meta: ReturnType<typeof persistable>;
     npcInitiative?: InitiativeEntry[];
     image: string | null;
+    /** Optional 3D model (see types/scene3d.ts). Absent on 2D-only scenes. */
+    scene3d?: Scene3DPackage;
   }>;
 }
 
@@ -696,6 +757,9 @@ export async function exportSceneLibrary(): Promise<SceneLibraryExport | null> {
       const img = await idbReq<string | undefined>(
         db.transaction(IMG_STORE, 'readonly').objectStore(IMG_STORE).get(sceneImgKey(rec.id)),
       );
+      const model = validateScene3D(await idbReq<unknown>(
+        db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).get(sceneImgKey(rec.id)),
+      ));
       scenes.push({
         id: rec.id,
         name: rec.name,
@@ -703,6 +767,7 @@ export async function exportSceneLibrary(): Promise<SceneLibraryExport | null> {
         meta: rec.meta,
         npcInitiative: rec.npcInitiative,
         image: img ?? null,
+        ...(model ? { scene3d: model } : {}),
       });
     }
     scenes.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -727,7 +792,7 @@ export async function importSceneLibrary(data: unknown): Promise<number> {
   if (valid.length === 0) return 0;
   try {
     const db = await openDB();
-    const tx = db.transaction([SCENE_STORE, IMG_STORE], 'readwrite');
+    const tx = db.transaction([SCENE_STORE, IMG_STORE, MODEL_STORE], 'readwrite');
     for (const s of valid) {
       const rec: SceneRecord = {
         id: s.id,
@@ -740,12 +805,25 @@ export async function importSceneLibrary(data: unknown): Promise<number> {
       if (typeof s.image === 'string' && s.image) {
         tx.objectStore(IMG_STORE).put(s.image, sceneImgKey(s.id));
       }
+      // A re-import replaces the scene's 3D model too; a file without one removes it.
+      const model = validateScene3D((s as { scene3d?: unknown }).scene3d);
+      if (model) tx.objectStore(MODEL_STORE).put(model, sceneImgKey(s.id));
+      else tx.objectStore(MODEL_STORE).delete(sceneImgKey(s.id));
     }
     await idbTxDone(tx);
     return valid.length;
   } catch {
     return -1;
   }
+}
+
+/**
+ * Unscaled map metadata, in the DM's original image pixels — the space that
+ * 3D packages are registered to. The regular hook rescales grid values for a
+ * player's downscaled image; the eye view must not.
+ */
+export function useBattleMapMeta() {
+  return useSyncExternalStore(subscribe, getSnapshot);
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────────────

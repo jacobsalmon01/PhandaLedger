@@ -15,6 +15,8 @@
 
 // ── Role ──────────────────────────────────────────────────────────────────────
 
+import type { Scene3DInfo, Scene3DPackage } from '../types/scene3d';
+
 export type WsRole = 'admin' | 'player';
 
 const _params = new URLSearchParams(window.location.search);
@@ -67,6 +69,10 @@ export type ProjectorViewportFrame = { zoom: number; centerWorldX: number; cente
 export type ProjectorViewport = Partial<ProjectorViewportFrame>;
 const projectorViewportListeners = new Set<AnyFn<ProjectorViewport>>();
 
+// 3D model availability (players). The package itself is fetched over HTTP on demand.
+let latest3dInfo: Scene3DInfo | null = null;
+const scene3dInfoListeners = new Set<AnyFn<Scene3DInfo | null>>();
+
 // Turn banner (combat round + active/next combatant, shown on the projector)
 export type TurnBanner = { round: number; nowName: string; nextName: string | null };
 const turnBannerListeners = new Set<AnyFn<TurnBanner | null>>();
@@ -85,6 +91,8 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingState: unknown = null;
 let pendingBattleMap: unknown = null;
 let pendingBattleMapImage: string | null = null;
+// undefined = nothing queued; null means "no 3D model for this map"
+let pending3d: Scene3DPackage | null | undefined = undefined;
 let pendingProjectorViewport: ProjectorViewport | null = null;
 // undefined = nothing queued; null is meaningful ("combat ended, clear banner")
 let pendingTurnBanner: TurnBanner | null | undefined = undefined;
@@ -117,6 +125,10 @@ function connect() {
       _send({ type: 'battle_map_image', payload: pendingBattleMapImage });
       pendingBattleMapImage = null;
     }
+    if (pending3d !== undefined) {
+      _send({ type: 'battle_map_3d', payload: pending3d });
+      pending3d = undefined;
+    }
     if (pendingProjectorViewport !== null) {
       _send({ type: 'projector_viewport', payload: pendingProjectorViewport });
       pendingProjectorViewport = null;
@@ -148,7 +160,11 @@ function connect() {
           battleMapImageListeners.forEach((fn) => fn(msg.payload));
           break;
         case 'battle_map_clear':
+          setScene3dInfo(null);
           battleMapClearListeners.forEach((fn) => fn());
+          break;
+        case 'battle_map_3d_info':
+          setScene3dInfo(msg.payload ?? null);
           break;
         case 'projector_viewport':
           projectorViewportListeners.forEach((fn) => fn(msg.payload));
@@ -258,6 +274,7 @@ export function broadcastBattleMapClear() {
   if (role !== 'admin') return;
   pendingBattleMap = null;
   pendingBattleMapImage = null;
+  pending3d = undefined;
   if (_status === 'connected') {
     _send({ type: 'battle_map_clear' });
   }
@@ -279,6 +296,36 @@ export function onBattleMapImageReceived(fn: AnyFn<string>): () => void {
 export function onBattleMapCleared(fn: () => void): () => void {
   battleMapClearListeners.add(fn);
   return () => battleMapClearListeners.delete(fn);
+}
+
+// ── 3D model API ──────────────────────────────────────────────────────────────
+
+/**
+ * Send the live map's 3D package to the server (null = none). Admin only.
+ * The server keeps it and tells players a model exists; players download it
+ * from GET /battle-map-3d only when they open the eye view.
+ */
+export function broadcastBattleMap3d(pkg: Scene3DPackage | null) {
+  if (role !== 'admin') return;
+  if (_status === 'connected') {
+    _send({ type: 'battle_map_3d', payload: pkg });
+  } else {
+    pending3d = pkg;
+  }
+}
+
+function setScene3dInfo(info: Scene3DInfo | null) {
+  latest3dInfo = info;
+  scene3dInfoListeners.forEach((fn) => fn(info));
+}
+
+export function getScene3dInfo(): Scene3DInfo | null { return latest3dInfo; }
+
+/** Subscribe to 3D model availability (player). Fires immediately with the current value. */
+export function onScene3dInfo(fn: AnyFn<Scene3DInfo | null>): () => void {
+  scene3dInfoListeners.add(fn);
+  fn(latest3dInfo);
+  return () => scene3dInfoListeners.delete(fn);
 }
 
 // ── Projector Viewport API ────────────────────────────────────────────────────

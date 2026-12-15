@@ -20,7 +20,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import os from 'os';
-import { randomBytes } from 'crypto';
+import { randomBytes, createHash } from 'crypto';
 import qrcode from 'qrcode-terminal';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +38,46 @@ const DM_TOKEN = randomBytes(3).toString('hex'); // e.g. "a3f9c1"
 
 const app = express();
 app.use(express.static(DIST));
+
+// The current map's 3D model, for a player's "see from my token" view. Players
+// fetch it only when they open that view, so phones don't download megabytes
+// they never use. It holds the terrain only — positions and lights come from
+// the live battle map stream, which already has hidden tokens removed.
+app.get('/battle-map-3d', (_req, res) => {
+  if (!latest3d) {
+    res.status(404).json({ error: 'No 3D model for the current map' });
+    return;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.type('application/json').send(latest3d.json);
+});
+
+// Creature models ride in the DM's package but are handed out one kind at a
+// time, and only while a token of that kind is visible to players: not hidden
+// (those never reach the server's player copy) and not wholly under fog. So a
+// player's download never says what else lives in the dungeon.
+app.get('/battle-map-3d/kinds', (_req, res) => {
+  const out = {};
+  if (latest3d?.kinds) {
+    for (const kind of visibleKinds()) if (latest3d.kinds[kind]) out[kind] = latest3d.kinds[kind];
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json(out);
+});
+app.get('/battle-map-3d/model/:key', (req, res) => {
+  const key = req.params.key;
+  const bytes = latest3d?.models?.get(key);
+  const allowed = bytes && [...visibleKinds()].some((kind) => {
+    const k = latest3d.kinds[kind];
+    return k && Object.values(k).includes(key);
+  });
+  if (!allowed) {
+    res.status(404).json({ error: 'No such model in view' });
+    return;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.type('model/gltf-binary').send(bytes);
+});
 // SPA fallback — all routes serve index.html (Express 5 wildcard syntax)
 app.get('/{*path}', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
 
@@ -53,6 +93,72 @@ let latestState = null;
 /** Battle map state cached for late-joining players. */
 let latestBattleMap = null;
 let latestBattleMapImage = null;
+
+/** Current map's 3D package: { json, info } or null. Set by the DM, served on demand. */
+let latest3d = null;
+
+const KEY_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+function set3d(payload) {
+  if (payload && payload.kind === 'scene-3d' && payload.model && typeof payload.model.format === 'string') {
+    const { creatures, ...terrain } = payload;
+    const json = JSON.stringify(terrain);
+    const hash = createHash('sha256').update(json);
+    const models = new Map();
+    const kinds = {};
+    if (creatures && typeof creatures === 'object') {
+      for (const [key, m] of Object.entries(creatures.models ?? {})) {
+        const data = typeof m?.data === 'string' ? m.data : '';
+        const comma = data.indexOf(',');
+        if (!KEY_RE.test(key) || !data.startsWith('data:') || comma < 0) continue;
+        const bytes = Buffer.from(data.slice(comma + 1), 'base64');
+        models.set(key, bytes);
+        hash.update(key).update(bytes);
+      }
+      for (const [kind, v] of Object.entries(creatures.kinds ?? {})) {
+        if (!KEY_RE.test(kind) || !v || typeof v !== 'object') continue;
+        const clean = {};
+        for (const pose of ['idle', 'asleep', 'downed', 'combat']) {
+          if (typeof v[pose] === 'string' && models.has(v[pose])) clean[pose] = v[pose];
+        }
+        if (clean.idle) kinds[kind] = clean;
+      }
+      hash.update(JSON.stringify(kinds));
+    }
+    latest3d = {
+      json,
+      models,
+      kinds,
+      info: {
+        format: payload.model.format,
+        bytes: Buffer.byteLength(json),
+        stamp: hash.digest('hex').slice(0, 16),
+        ...(Object.keys(kinds).length ? { creatures: true } : {}),
+      },
+    };
+  } else {
+    latest3d = null;
+  }
+}
+
+/** Creature kinds of the tokens players can see right now (mirrors visibleToPlayers in src/types/scene3d.ts). */
+function visibleKinds() {
+  const kinds = new Set();
+  const map = latestBattleMap;
+  if (!map || !Array.isArray(map.tokens)) return kinds;
+  const revealed = new Set(Array.isArray(map.fogRevealed) ? map.fogRevealed : []);
+  for (const t of map.tokens) {
+    if (!t || t.hidden || typeof t.kind !== 'string') continue;
+    if (map.fogEnabled) {
+      const n = Math.max(1, Math.ceil(t.size || 1));
+      let seen = false;
+      for (let dc = 0; dc < n && !seen; dc++) for (let dr = 0; dr < n && !seen; dr++) seen = revealed.has(`${t.col + dc},${t.row + dr}`);
+      if (!seen) continue;
+    }
+    kinds.add(t.kind);
+  }
+  return kinds;
+}
 
 /** Projector viewport cached for late-joining projector clients. */
 let latestProjectorViewport = null;
@@ -118,9 +224,17 @@ wss.on('connection', (ws, req) => {
           const sizeKB = Math.round(JSON.stringify(msg.payload).length / 1024);
           console.log(`  ↑ Battle map image from DM (${sizeKB} KB) — broadcasting to ${players.size} player(s)`);
           broadcastPlayers({ type: 'battle_map_image', payload: latestBattleMapImage });
+        } else if (msg.type === 'battle_map_3d') {
+          set3d(msg.payload);
+          const sizeKB = latest3d ? Math.round(latest3d.info.bytes / 1024) : 0;
+          console.log(latest3d
+            ? `  ↑ 3D model from DM (${latest3d.info.format}, ${sizeKB} KB) — announcing to ${players.size} player(s)`
+            : '  ↑ 3D model removed by DM');
+          broadcastPlayers({ type: 'battle_map_3d_info', payload: latest3d?.info ?? null });
         } else if (msg.type === 'battle_map_clear') {
           latestBattleMap = null;
           latestBattleMapImage = null;
+          latest3d = null;
           latestProjectorViewport = null;
           console.log(`  ↑ Battle map cleared by DM — broadcasting to ${players.size} player(s)`);
           broadcastPlayers({ type: 'battle_map_clear' });
@@ -159,6 +273,9 @@ wss.on('connection', (ws, req) => {
     }
     if (latestBattleMap) {
       send(ws, { type: 'battle_map', payload: latestBattleMap });
+    }
+    if (latest3d) {
+      send(ws, { type: 'battle_map_3d_info', payload: latest3d.info });
     }
     if (latestProjectorViewport) {
       send(ws, { type: 'projector_viewport', payload: latestProjectorViewport });

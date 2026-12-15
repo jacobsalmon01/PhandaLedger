@@ -1,15 +1,20 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import {
   useBattleMapStore,
   listScenes, saveSceneAs, overwriteScene, renameScene, deleteScene, loadScene,
   exportSceneLibrary, importSceneLibrary,
+  currentCreatureKinds, onCurrentModelChange,
   type SceneSummary,
 } from '../store/useBattleMapStore';
 import { triggerDownload } from '../utils/importExport';
 import { useStore } from '../store/useStore';
 import { useCombatUi } from '../store/useCombatUi';
-import { isPlayerMode, isProjectorMode, broadcastProjectorViewport, onProjectorViewportReceived, onTurnBannerReceived, type TurnBanner } from '../store/wsClient';
+import { isPlayerMode, isProjectorMode, broadcastProjectorViewport, onProjectorViewportReceived, onTurnBannerReceived, onScene3dInfo, type TurnBanner } from '../store/wsClient';
+import type { Scene3DInfo } from '../types/scene3d';
+
+// three.js lives in this chunk; it only loads when a player opens the eye view.
+const EyeView = lazy(() => import('./EyeView'));
 import type { ProjectorViewport, ProjectorViewportFrame } from '../store/wsClient';
 import type { MapToken, MapTemplate, MapLightSource, AmbientLightLevel } from '../types/battlemap';
 import type { Character } from '../types/character';
@@ -651,6 +656,7 @@ function SceneMenu({
                     <span className="bm-scene-row__meta">
                       {s.tokenCount} token{s.tokenCount === 1 ? '' : 's'}
                       {s.npcCount > 0 && <> {'·'} {s.npcCount} foe{s.npcCount === 1 ? '' : 's'}</>}
+                      {s.has3d && <> {'·'} 3D</>}
                       {' '}{'·'} {fmtDate(s.savedAt)}
                     </span>
                   </div>
@@ -1189,6 +1195,9 @@ function LightingPanel({
 
 // ── BattleMap component ───────────────────────────────────────────────────────
 
+// Facing picker layout for a token's 3D figure (degrees; -1 = centre gap)
+const COMPASS: Array<[string, number]> = [['NW', 315], ['N', 0], ['NE', 45], ['W', 270], ['', -1], ['E', 90], ['SW', 225], ['S', 180], ['SE', 135]];
+
 export function BattleMap() {
   const {
     mapImage, tokens, templates,
@@ -1207,8 +1216,19 @@ export function BattleMap() {
     lightBordersDm, lightBordersPlayer, lightFlicker, setLightBorders,
     wallLines, addWallLine, removeWallLine,
   } = useBattleMapStore();
-  const { characters, initiative, replaceNpcEntries, addInitiativeEntry } = useStore();
+  const { characters, initiative, replaceNpcEntries, addInitiativeEntry, selectedId } = useStore();
   const { activeId: activeTurnId } = useCombatUi();
+
+  // ── Player eye view (3D, from the player's own token) ──
+  const [scene3dInfo, setScene3dInfo] = useState<Scene3DInfo | null>(null);
+  const [eyeViewOpen, setEyeViewOpen] = useState(false);
+  useEffect(() => (isPlayerMode && !isProjectorMode ? onScene3dInfo(setScene3dInfo) : undefined), []);
+  const ownTokenOnMap = !!selectedId && tokens.some((t) => t.characterId === selectedId);
+
+  // ── DM: which 3D figure a token shows in players' eye views ──
+  const [creatureKinds, setCreatureKinds] = useState<string[]>(() => (isPlayerMode ? [] : currentCreatureKinds()));
+  useEffect(() => (isPlayerMode ? undefined : onCurrentModelChange(() => setCreatureKinds(currentCreatureKinds()))), []);
+  const [figureAnchor, setFigureAnchor] = useState<{ top: number; left: number } | null>(null);
 
   // ── View state ──
   const [zoom, setZoom] = useState(1);
@@ -2938,6 +2958,7 @@ export function BattleMap() {
 
   // Close the promote popover whenever the selection moves elsewhere
   useEffect(() => {
+    setFigureAnchor(null);
     setShowPromoteMenu(false);
   }, [selectedTokenId]);
 
@@ -3704,6 +3725,72 @@ export function BattleMap() {
                       </div>,
                       document.body
                     )}
+                    {!selToken.characterId && creatureKinds.length > 0 && (
+                      <button
+                        className={`bm-toolbar__icon-btn${figureAnchor ? ' bm-toolbar__icon-btn--active' : ''}${selToken.kind ? ' bm-toolbar__icon-btn--gold' : ''}`}
+                        title={selToken.kind ? `3D figure: ${selToken.kind}` : 'Choose a 3D figure for players\u2019 eye view'}
+                        aria-label="3D figure"
+                        onClick={(e) => {
+                          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                          setFigureAnchor((v) => (v ? null : { top: rect.bottom + 6, left: Math.max(8, Math.min(rect.left, window.innerWidth - 240)) }));
+                        }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5l5 2.7v5.6L7 12.5 2 9.8V4.2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><path d="M2 4.2l5 2.7 5-2.7M7 6.9v5.6" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/></svg>
+                      </button>
+                    )}
+                    {!selToken.characterId && figureAnchor && createPortal(
+                      <div
+                        className="bm-add-menu bm-figure-menu"
+                        style={{ position: 'fixed', top: figureAnchor.top, left: figureAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="bm-add-menu__section">
+                          <div className="bm-add-menu__heading">3D figure</div>
+                          <select
+                            className="bm-add-menu__input bm-figure-menu__kind"
+                            aria-label="Figure"
+                            value={selToken.kind ?? ''}
+                            onChange={(e) => updateToken(selToken.id, { kind: e.target.value || undefined })}
+                          >
+                            <option value="">Plain pillar</option>
+                            {selToken.kind && !creatureKinds.includes(selToken.kind) && (
+                              <option value={selToken.kind}>{selToken.kind} (not in this model)</option>
+                            )}
+                            {creatureKinds.map((k) => <option key={k} value={k}>{k}</option>)}
+                          </select>
+                        </div>
+                        <div className="bm-add-menu__section">
+                          <div className="bm-add-menu__heading">Faces {Math.round(selToken.facing ?? 0)}{'\u00b0'}</div>
+                          <div className="bm-figure-menu__compass">
+                            {COMPASS.map(([name, deg]) => deg < 0 ? <span key="mid" /> : (
+                              <button
+                                key={name}
+                                className={`bm-figure-menu__dir${Math.round(selToken.facing ?? 0) === deg ? ' bm-figure-menu__dir--on' : ''}`}
+                                onClick={() => updateToken(selToken.id, { facing: deg })}
+                              >{name}</button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="bm-add-menu__section">
+                          {([
+                            ['asleep', 'Asleep', 'Lies asleep and never turns'],
+                            ['alert', 'Alert', 'Turns to the nearest party member it can see, even out of combat'],
+                            ['pinned', 'Never turns', 'Keeps this facing, even in combat'],
+                          ] as const).map(([field, text, hint]) => (
+                            <label key={field} className="bm-promote__all" title={hint}>
+                              <input
+                                type="checkbox"
+                                checked={!!selToken[field]}
+                                onChange={(e) => updateToken(selToken.id, { [field]: e.target.checked || undefined })}
+                              />
+                              <span>{text}</span>
+                            </label>
+                          ))}
+                          <div className="bm-promote__hint">In combat, figures turn to the nearest party member they can see.</div>
+                        </div>
+                      </div>,
+                      document.body
+                    )}
                     <button
                       className={`bm-toolbar__icon-btn${selToken.hidden ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--blue' : ''}`}
                       onClick={() => updateToken(selToken.id, { hidden: !selToken.hidden })}
@@ -3813,6 +3900,17 @@ export function BattleMap() {
               </button>
             </div>
             <span className="bm-toolbar__div" />
+            {scene3dInfo && (
+              <button
+                className="bm-toolbar__icon-btn bm-toolbar__icon-btn--gold bm-eye-btn"
+                onClick={() => setEyeViewOpen(true)}
+                disabled={!ownTokenOnMap}
+                title={ownTokenOnMap ? 'See from my token (3D)' : 'Your character has no token on this map'}
+                aria-label="See from my token"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/><circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.3"/></svg>
+              </button>
+            )}
             <button
               className={`bm-toolbar__icon-btn${measureMode ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--blue' : ''}`}
               onClick={() => { setMeasureMode(!measureMode); setMeasureStart(null); setMeasureEnd(null); }}
@@ -3822,6 +3920,13 @@ export function BattleMap() {
             </button>
           </div>
         </div>
+      )}
+
+      {eyeViewOpen && scene3dInfo && createPortal(
+        <Suspense fallback={<div className="eye-view"><div className="eye-view__note">Loading the 3D map…</div></div>}>
+          <EyeView onClose={() => setEyeViewOpen(false)} />
+        </Suspense>,
+        document.body,
       )}
 
       {/* Map viewport */}

@@ -11,6 +11,12 @@ export interface MapToken {
   darkvision?: number; // feet; explicit per-token override. Unset falls back to the
                         // linked Character's darkvision (if any), else 0 — lets NPC/
                         // custom tokens (which have no Character) see in the dark too.
+  // ── 3D eye view (optional; only used when the scene has creature models) ──
+  kind?: string;    // creature kind from the scene's 3D package; unset = plain pillar
+  facing?: number;  // compass degrees the figure faces at rest (0 = north, 90 = east)
+  asleep?: boolean; // shown asleep (or lying) and never turns
+  alert?: boolean;  // turns to the nearest party member it can see, even out of combat
+  pinned?: boolean; // never turns (a chief on her throne)
 }
 
 /** Vector wall: a polyline in image-pixel coordinates that blocks light.

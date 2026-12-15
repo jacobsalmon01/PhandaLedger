@@ -76,6 +76,8 @@ const scene3dInfoListeners = new Set<AnyFn<Scene3DInfo | null>>();
 // Turn banner (combat round + active/next combatant, shown on the projector)
 export type TurnBanner = { round: number; nowName: string; nextName: string | null };
 const turnBannerListeners = new Set<AnyFn<TurnBanner | null>>();
+/** Last banner the DM sent; a banner exists exactly while combat is running. */
+let latestTurnBanner: TurnBanner | null = null;
 
 function setStatus(s: WsStatus) {
   _status = s;
@@ -170,7 +172,8 @@ function connect() {
           projectorViewportListeners.forEach((fn) => fn(msg.payload));
           break;
         case 'turn_banner':
-          turnBannerListeners.forEach((fn) => fn(msg.payload ?? null));
+          latestTurnBanner = msg.payload ?? null;
+          turnBannerListeners.forEach((fn) => fn(latestTurnBanner));
           break;
         case 'waiting':
           // Player connected before the DM — banner handles this via 'connecting' status.
@@ -362,6 +365,14 @@ export function broadcastTurnBanner(banner: TurnBanner | null) {
 export function onTurnBannerReceived(fn: AnyFn<TurnBanner | null>): () => void {
   turnBannerListeners.add(fn);
   return () => turnBannerListeners.delete(fn);
+}
+
+/** Is combat running? Players learn it from the DM's turn banner; fires now and on change. */
+export function onCombatActive(fn: (active: boolean) => void): () => void {
+  const relay = (b: TurnBanner | null) => fn(b !== null);
+  turnBannerListeners.add(relay);
+  fn(latestTurnBanner !== null);
+  return () => turnBannerListeners.delete(relay);
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────

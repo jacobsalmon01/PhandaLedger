@@ -16067,3 +16067,26 @@ body.projector-mode {
 /* Player mode makes sheet buttons inert (.player-mode .main button); this one is for players. */
 .player-mode .main.bm button.bm-eye-btn { pointer-events: auto; cursor: pointer; }
 .player-mode .main.bm button.bm-eye-btn:disabled { cursor: not-allowed; }
+
+/* DM: 3D figure menu for a token (players' eye view) */
+.bm-figure-menu { min-width: 220px; }
+.bm-figure-menu__kind { width: 100%; }
+.bm-figure-menu__compass {
+  display: grid;
+  grid-template-columns: repeat(3, 2.4rem);
+  gap: 3px;
+  justify-content: center;
+  margin-top: 4px;
+}
+.bm-figure-menu__dir {
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 3px 0;
+  border: 1px solid rgba(201, 168, 76, 0.35);
+  border-radius: 3px;
+  background: rgba(20, 16, 12, 0.6);
+  color: #d9c9a8;
+  cursor: pointer;
+}
+.bm-figure-menu__dir:hover { border-color: rgba(201, 168, 76, 0.8); }
+.bm-figure-menu__dir--on { background: rgba(201, 168, 76, 0.85); color: #1a140d; border-color: #c9a84c; }

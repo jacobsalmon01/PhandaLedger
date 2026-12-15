@@ -5,9 +5,12 @@
  * height, and follows the live battle map: when the DM moves the token, the
  * view moves with it; other creatures and lights update as they change.
  *
- * Only player-safe data is used: the 3D package is geometry only, and the
- * tokens and lights come from the normal player broadcast, which already has
- * hidden tokens removed. Loaded lazily so three.js stays out of the main bundle.
+ * Only player-safe data is used: the terrain from the 3D package, and tokens and
+ * lights from the normal player broadcast, which already has hidden tokens
+ * removed. Creatures show as their models when the scene has them; the server
+ * hands out a creature's model only while players can see a token of its kind.
+ * Party members stay coloured pillars. Loaded lazily so three.js stays out of
+ * the main bundle.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -15,7 +18,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { useBattleMapMeta } from '../store/useBattleMapStore';
 import { useStore } from '../store/useStore';
-import { onScene3dInfo } from '../store/wsClient';
+import { onScene3dInfo, onCombatActive } from '../store/wsClient';
 import type { MapToken, MapLightSource } from '../types/battlemap';
 import {
   validateScene3D,
@@ -28,6 +31,13 @@ import {
   eyeHeightFt,
   yawToward,
   isNotFloor,
+  isCreatureKey,
+  creaturePose,
+  creatureFacing,
+  facingToRotationY,
+  visibleToPlayers,
+  type CreatureState,
+  type Scene3DCreatureKind,
   type Scene3DPackage,
   type Scene3DInfo,
 } from '../types/scene3d';
@@ -39,7 +49,10 @@ interface World {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   floors: THREE.Object3D[];
-  markers: Map<string, { group: THREE.Group; floor: number | null }>;
+  markers: Map<string, Marker>;
+  /** Creature models by key: the template once loaded, null if it failed. */
+  models: Map<string, THREE.Object3D | null>;
+  modelRequests: Map<string, number>;
   lights: THREE.Group;
   hemi: THREE.HemisphereLight;
   sun: THREE.DirectionalLight;
@@ -48,6 +61,31 @@ interface World {
   pkg: Scene3DPackage;
   dispose: () => void;
 }
+
+interface Marker {
+  group: THREE.Group;
+  floor: number | null;
+  /** Where the floor was last picked (model feet), to tell a step from a jump. */
+  at: { x: number; z: number } | null;
+  /** Current and wanted rotation of a creature figure (radians); pillars don't turn. */
+  yaw: number;
+  yawTarget: number | null;
+}
+
+/**
+ * A token that moved at most this far (feet) is taken to have walked: it stays
+ * on the surface nearest its old height (along a bridge, not dropping under it).
+ * A longer move is a jump by the DM and lands on the top surface there.
+ */
+const STEP_FT = 12;
+
+function stepFloor(heights: number[], prev: { floor: number | null; at: { x: number; z: number } | null }, x: number, z: number): number | null {
+  const walked = prev.at !== null && Math.hypot(x - prev.at.x, z - prev.at.z) <= STEP_FT;
+  return pickFloor(heights, walked ? prev.floor : null);
+}
+
+/** Wanted rotation of creature figures, approached at this many radians per second. */
+const TURN_RATE = Math.PI;
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -127,8 +165,10 @@ function labelSprite(text: string): THREE.Sprite {
   g.fillText(text.slice(0, 16), 128, 33);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true }));
-  sprite.scale.set(4, 1, 1);
+  // A fixed size on screen (not in feet), so a name never swamps a figure up close
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true, sizeAttenuation: false }));
+  sprite.scale.set(0.12, 0.03, 1);
+  sprite.center.set(0.5, 0); // sits on top of its anchor
   return sprite;
 }
 
@@ -143,19 +183,60 @@ function makeMarker(token: MapToken): THREE.Group {
   body.position.y = h / 2;
   g.add(body);
   const label = labelSprite(token.label || '');
-  label.position.y = h + 1;
+  label.position.y = h + 0.3;
   g.add(label);
-  g.userData.key = `${token.size}|${token.color}|${token.label}`;
   return g;
+}
+
+/**
+ * A creature figure from a loaded model. The model stands at the origin facing
+ * north; `lay` puts it on its back for a downed or sleeping creature that has no
+ * model of its own for that. The figure turns inside `userData.turn`.
+ */
+function makeCreature(template: THREE.Object3D, lay: boolean, label: string): THREE.Group {
+  const g = new THREE.Group();
+  const turn = new THREE.Group();
+  const fig = template.clone(true);
+  if (lay) fig.rotation.x = Math.PI / 2;
+  fig.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(fig);
+  fig.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+  turn.add(fig);
+  g.add(turn);
+  const tag = labelSprite(label || '');
+  tag.position.y = box.max.y - box.min.y + 0.3;
+  g.add(tag);
+  g.userData.turn = turn;
+  return g;
+}
+
+async function fetchModel(key: string): Promise<THREE.Object3D | null> {
+  const res = await fetch(`/battle-map-3d/model/${encodeURIComponent(key)}`, { cache: 'no-store' });
+  if (!res.ok) return null;
+  const gltf = await new GLTFLoader().parseAsync(await res.arrayBuffer(), '');
+  return gltf.scene;
+}
+
+/** Shortest signed angle from a to b, radians. */
+function angleTo(a: number, b: number): number {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d <= -Math.PI) d += 2 * Math.PI;
+  return d;
 }
 
 export default function EyeView({ onClose }: { onClose: () => void }) {
   const meta = useBattleMapMeta();
-  const { characters, selectedId } = useStore();
+  const { characters, selectedId, initiative } = useStore();
   const hostRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<World | null>(null);
-  const viewRef = useRef({ yaw: 0, pitch: -0.05, floor: null as number | null, aimed: false });
+  const viewRef = useRef({ yaw: 0, pitch: -0.05, floor: null as number | null, at: null as { x: number; z: number } | null, aimed: false });
   const animRef = useRef<number | null>(null);
+  const glideRef = useRef<{ from: THREE.Vector3; to: THREE.Vector3; t0: number } | null>(null);
+  const [combat, setCombat] = useState(false);
+  const [kinds, setKinds] = useState<{ key: string; table: Record<string, Scene3DCreatureKind> }>({ key: '', table: {} });
+  // Bumped when a creature model finishes loading, so the figures are rebuilt
+  const [modelsLoaded, setModelsLoaded] = useState(0);
   const [info, setInfo] = useState<Scene3DInfo | null>(null);
   // Load result per model version; anything else is "still loading".
   const [loaded, setLoaded] = useState<{ stamp: string; status: Status } | null>(null);
@@ -165,6 +246,39 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
     : loaded?.stamp === info.stamp ? loaded.status : { kind: 'loading' };
 
   useEffect(() => onScene3dInfo(setInfo), []);
+  useEffect(() => onCombatActive(setCombat), []);
+
+  // What a player would see on the 2D map: no hidden tokens (never sent) and nothing under fog
+  const visibleTokens = useMemo(() => meta.tokens.filter((t) => visibleToPlayers(t, meta)), [meta]);
+  const kindsWanted = useMemo(
+    () => [...new Set(visibleTokens.filter((t) => !t.characterId && t.kind).map((t) => t.kind as string))].sort().join(','),
+    [visibleTokens],
+  );
+
+  // Pose variants for the creature kinds in view (the server answers only for visible ones)
+  useEffect(() => {
+    if (!info?.creatures || !kindsWanted) return;
+    const key = `${info.stamp}|${kindsWanted}`;
+    let cancelled = false;
+    fetch('/battle-map-3d/kinds', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((raw: unknown) => {
+        if (cancelled || !raw || typeof raw !== 'object') return;
+        const table: Record<string, Scene3DCreatureKind> = {};
+        for (const [k, v] of Object.entries(raw as Record<string, Record<string, unknown>>)) {
+          if (!isCreatureKey(k) || !v || !isCreatureKey(v.idle)) continue;
+          table[k] = {
+            idle: v.idle,
+            ...(isCreatureKey(v.asleep) ? { asleep: v.asleep } : {}),
+            ...(isCreatureKey(v.downed) ? { downed: v.downed } : {}),
+            ...(isCreatureKey(v.combat) ? { combat: v.combat } : {}),
+          };
+        }
+        setKinds({ key, table });
+      })
+      .catch(() => { /* figures stay pillars */ });
+    return () => { cancelled = true; };
+  }, [info?.stamp, info?.creatures, kindsWanted]);
 
   const own = useMemo(
     () => (selectedId ? meta.tokens.find((t) => t.characterId === selectedId) ?? null : null),
@@ -235,6 +349,8 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       const world: World = {
         renderer, scene, camera, floors, lights, hemi, sun, darkvision, pkg,
         markers: new Map(),
+        models: new Map(),
+        modelRequests: new Map(),
         raycaster: new THREE.Raycaster(),
         dispose: () => {
           scene.traverse((o) => {
@@ -246,12 +362,23 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
               mat.dispose();
             });
           });
+          for (const m of world.models.values()) {
+            m?.traverse((o) => {
+              const mesh = o as THREE.Mesh;
+              mesh.geometry?.dispose?.();
+              const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+              mats.forEach((mat) => {
+                (mat as THREE.MeshStandardMaterial).map?.dispose();
+                mat.dispose();
+              });
+            });
+          }
           renderer.dispose();
           renderer.domElement.remove();
         },
       };
       worldRef.current = world;
-      viewRef.current = { yaw: 0, pitch: -0.05, floor: null, aimed: false };
+      viewRef.current = { yaw: 0, pitch: -0.05, floor: null, at: null, aimed: false };
       setStatus({ kind: 'ready' });
     })();
     return () => {
@@ -285,6 +412,40 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('resize', onResize);
   });
 
+  // ── Animation: the camera glides to a moved token; creatures turn ──
+  const kick = () => {
+    if (animRef.current !== null) return;
+    let last = performance.now();
+    const tick = () => {
+      const w = worldRef.current;
+      if (!w) { animRef.current = null; return; }
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      let busy = false;
+      const glide = glideRef.current;
+      if (glide) {
+        const k = Math.min(1, (now - glide.t0) / 350);
+        w.camera.position.lerpVectors(glide.from, glide.to, k * k * (3 - 2 * k));
+        if (k < 1) busy = true;
+        else glideRef.current = null;
+      }
+      w.darkvision.position.copy(w.camera.position);
+      for (const m of w.markers.values()) {
+        const turn = m.group.userData.turn as THREE.Group | undefined;
+        if (!turn || m.yawTarget === null) continue;
+        const d = angleTo(m.yaw, m.yawTarget);
+        const stepBy = TURN_RATE * dt;
+        m.yaw = Math.abs(d) <= stepBy ? m.yawTarget : m.yaw + Math.sign(d) * stepBy;
+        turn.rotation.y = m.yaw;
+        if (m.yaw !== m.yawTarget) busy = true;
+      }
+      draw();
+      animRef.current = busy ? requestAnimationFrame(tick) : null;
+    };
+    animRef.current = requestAnimationFrame(tick);
+  };
+
   // ── Follow the live map: own position, other creatures, lights, daylight ──
   useEffect(() => {
     const w = worldRef.current;
@@ -292,25 +453,72 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
     const grid = { gridCellSize: meta.gridCellSize, gridOffsetX: meta.gridOffsetX, gridOffsetY: meta.gridOffsetY };
     const toModel = (p: { x: number; y: number }) => pxToModel(w.pkg, p);
 
-    // Other creatures (players only ever receive non-hidden tokens)
+    // A creature's model, loading it on first use; undefined while it loads
+    const model = (key: string): THREE.Object3D | null | undefined => {
+      if (w.models.has(key)) return w.models.get(key);
+      const tried = w.modelRequests.get(key);
+      if (tried !== undefined && performance.now() - tried < 5000) return undefined;
+      w.modelRequests.set(key, performance.now());
+      fetchModel(key)
+        .then((m) => {
+          if (worldRef.current !== w) return;
+          if (m) w.models.set(key, m); // a refusal (not in view yet) is retried on a later update
+          setModelsLoaded((n) => n + 1);
+        })
+        .catch(() => { w.models.set(key, null); });
+      return undefined;
+    };
+
+    const stateOf = (t: MapToken): CreatureState => {
+      const entry = t.initiativeEntryId ? initiative.find((e) => e.id === t.initiativeEntryId) : undefined;
+      const lying = (entry?.conditions ?? []).some((c) => /^(unconscious|prone)$/i.test(c.name));
+      const out = !!entry && (entry.maxHp ?? 0) > 0 && (entry.hp ?? 0) <= 0;
+      return { asleep: !!t.asleep, down: out || lying, combat };
+    };
+
+    // Party members a creature may turn toward (scene px); the player's own token counts
+    const party = visibleTokens.filter((t) => t.characterId).map((t) => tokenCenterPx(grid, t));
+    if (own && !visibleTokens.some((t) => t.id === own.id)) party.push(tokenCenterPx(grid, own));
+
+    // Everyone else a player could see on the 2D map
     const seen = new Set<string>();
-    for (const t of meta.tokens) {
+    for (const t of visibleTokens) {
       if (own && t.id === own.id) continue;
       seen.add(t.id);
-      const pos = toModel(tokenCenterPx(grid, t));
-      let entry = w.markers.get(t.id);
-      const key = `${t.size}|${t.color}|${t.label}`;
-      if (entry && entry.group.userData.key !== key) {
-        w.scene.remove(entry.group);
-        entry = undefined;
-      }
-      if (!entry) {
-        entry = { group: makeMarker(t), floor: null };
+      const px = tokenCenterPx(grid, t);
+      const pos = toModel(px);
+      const kind = !t.characterId && t.kind ? kinds.table[t.kind] : undefined;
+      const st = kind ? stateOf(t) : null;
+      const look = kind && st ? creaturePose(kind, st) : null;
+      const template = look ? model(look.key) : null;
+      const appearance = look && template
+        ? `c|${look.key}|${look.lay}|${t.label}`
+        : `p|${t.size}|${t.color}|${t.label}`;
+      const prev = w.markers.get(t.id);
+      let entry = prev;
+      if (!prev || prev.group.userData.appearance !== appearance) {
+        if (prev) w.scene.remove(prev.group);
+        const group = look && template ? makeCreature(template, look.lay, t.label) : makeMarker(t);
+        group.userData.appearance = appearance;
+        group.userData.look = look && template ? `${look.key}${look.lay ? '/lying' : ''}` : 'pillar';
+        // Keep the old floor and facing so a pose change doesn't jump or spin
+        entry = { group, floor: prev?.floor ?? null, at: prev?.at ?? null, yaw: prev?.yaw ?? 0, yawTarget: prev?.yawTarget ?? null };
         w.markers.set(t.id, entry);
-        w.scene.add(entry.group);
+        w.scene.add(group);
       }
-      entry.floor = pickFloor(floorsAt(w, pos.x, pos.z), entry.floor) ?? entry.floor ?? 0;
+      if (!entry) continue;
+      entry.floor = stepFloor(floorsAt(w, pos.x, pos.z), entry, pos.x, pos.z) ?? entry.floor ?? 0;
+      entry.at = { x: pos.x, z: pos.z };
       entry.group.position.set(pos.x, entry.floor, pos.z);
+      const turn = entry.group.userData.turn as THREE.Group | undefined;
+      if (turn && st) {
+        const target = facingToRotationY(creatureFacing(t, st, px, party, meta.wallLines));
+        if (entry.yawTarget === null) entry.yaw = target; // a new figure appears already facing its way
+        entry.yawTarget = target;
+        turn.rotation.y = entry.yaw;
+      } else {
+        entry.yawTarget = null;
+      }
     }
     for (const [id, entry] of w.markers) {
       if (!seen.has(id)) {
@@ -338,13 +546,14 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
     if (own) {
       const target = toModel(tokenCenterPx(grid, own));
       // Off the model (a token parked in solid rock) keeps the last floor rather than dropping to 0
-      const floor = pickFloor(floorsAt(w, target.x, target.z), viewRef.current.floor) ?? viewRef.current.floor ?? 0;
+      const floor = stepFloor(floorsAt(w, target.x, target.z), viewRef.current, target.x, target.z) ?? viewRef.current.floor ?? 0;
       viewRef.current.floor = floor;
+      viewRef.current.at = { x: target.x, z: target.z };
       const eye = new THREE.Vector3(target.x, floor + eyeHeightFt(own.size), target.z);
       if (!viewRef.current.aimed) {
         // First look: toward the nearest creature in view range, else north
         let best: { d: number; x: number; z: number } | null = null;
-        for (const t of meta.tokens) {
+        for (const t of visibleTokens) {
           if (t.id === own.id) continue;
           const p = toModel(tokenCenterPx(grid, t));
           const d = Math.hypot(p.x - target.x, p.z - target.z);
@@ -363,21 +572,19 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       w.darkvision.visible = level !== 'bright' && darkvisionFt > 0;
       w.darkvision.distance = Math.max(1, darkvisionFt);
       // Glide to the new spot so a moved token reads as movement, not a cut
-      const start = w.camera.position.clone();
-      const t0 = performance.now();
-      if (animRef.current !== null) cancelAnimationFrame(animRef.current);
-      const step = () => {
-        const k = Math.min(1, (performance.now() - t0) / 350);
-        w.camera.position.lerpVectors(start, eye, k * k * (3 - 2 * k));
-        w.darkvision.position.copy(w.camera.position);
-        draw();
-        animRef.current = k < 1 ? requestAnimationFrame(step) : null;
-      };
-      step();
-    } else {
-      draw();
+      if (!w.camera.position.equals(eye)) glideRef.current = { from: w.camera.position.clone(), to: eye, t0: performance.now() };
     }
-  }, [meta, own, status.kind, darkvisionFt]);
+    if (rootRef.current) {
+      // Exposed for tests: how many creatures show as models, and their facings in degrees
+      const figures = [...w.markers.entries()].filter(([, m]) => m.group.userData.turn);
+      rootRef.current.dataset.figures = String(figures.length);
+      rootRef.current.dataset.facings = figures
+        .map(([id, m]) => `${id}:${Math.round((((-(m.yawTarget ?? 0) * 180) / Math.PI) % 360 + 360) % 360)}:${m.group.userData.look}`)
+        .join(' ');
+    }
+    draw();
+    kick();
+  }, [meta, own, status.kind, darkvisionFt, visibleTokens, kinds, combat, initiative, modelsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Look around by dragging ──
   useEffect(() => {

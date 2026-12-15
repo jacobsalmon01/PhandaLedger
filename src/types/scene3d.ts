@@ -5,9 +5,12 @@
  * what their token would see at eye level. Produced offline (e.g. by Dungeon
  * Foundry) and imported inside a scene-library file as `scenes[].scene3d`.
  *
- * A package is player-safe by construction: geometry only — floors, walls and
- * terrain. No creatures, no names, no DM notes. Creatures and lights always
- * come from the live battle map broadcast, which has hidden tokens stripped.
+ * The terrain is player-safe by construction: floors, walls and terrain, no
+ * names or DM notes. A package may also carry creature models (`creatures`).
+ * Those never go to players with the terrain: the server strips them and hands
+ * out a creature's model only while a token of that kind is visible to players
+ * (not hidden, not under fog). Positions, lights and who is where always come
+ * from the live battle map broadcast, which has hidden tokens stripped.
  *
  * Coordinates: one model unit = one foot, +X east, +Z south, +Y up. A point
  * in scene-image pixels (the DM's original image, the same space as the grid
@@ -49,6 +52,30 @@ export type Scene3DModel =
       walls: Scene3DWall[];
     };
 
+/**
+ * One kind of creature and its pose variants. Every value is a key into
+ * `Scene3DCreatures.models`. Only `idle` is required; a missing variant falls
+ * back to idle (downed and asleep then lay the idle figure on its back).
+ */
+export interface Scene3DCreatureKind {
+  idle: string;
+  asleep?: string;
+  downed?: string;
+  combat?: string;
+}
+
+/**
+ * Creature models: real size in feet, standing at the origin, facing north (−Z).
+ * A token's `kind` names an entry in `kinds`.
+ */
+export interface Scene3DCreatures {
+  models: Record<string, { data: string }>;
+  kinds: Record<string, Scene3DCreatureKind>;
+}
+
+export const CREATURE_POSES = ['idle', 'asleep', 'downed', 'combat'] as const;
+export type CreaturePose = (typeof CREATURE_POSES)[number];
+
 export interface Scene3DPackage {
   app: 'PhandaLedger';
   kind: 'scene-3d';
@@ -58,6 +85,8 @@ export interface Scene3DPackage {
   model: Scene3DModel;
   /** Optional producer note, e.g. "Dungeon Foundry · cragmaw-hideout". Never shown to players. */
   source?: string;
+  /** Creature models. Stripped by the server before the package reaches players. */
+  creatures?: Scene3DCreatures;
 }
 
 /**
@@ -69,6 +98,8 @@ export interface Scene3DInfo {
   bytes: number;
   /** Content hash prefix; changes whenever the DM loads a different package. */
   stamp: string;
+  /** True when the package has creature models players can ask for. */
+  creatures?: boolean;
 }
 
 const MAX_PACKAGE_BYTES = 40 * 1024 * 1024;
@@ -81,6 +112,37 @@ function isRing(v: unknown): v is Vec2[] {
   return Array.isArray(v) && v.length >= 2 && v.every(isVec2);
 }
 
+/** Keys for creature kinds and models: lower-case words joined by hyphens. */
+export function isCreatureKey(v: unknown): v is string {
+  return typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(v);
+}
+
+function validateCreatures(raw: unknown): Scene3DCreatures | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (!o.models || typeof o.models !== 'object' || !o.kinds || typeof o.kinds !== 'object') return null;
+  const models: Record<string, { data: string }> = {};
+  for (const [k, v] of Object.entries(o.models as Record<string, unknown>)) {
+    const data = (v as { data?: unknown } | null)?.data;
+    if (!isCreatureKey(k) || typeof data !== 'string' || !data.startsWith('data:')) return null;
+    models[k] = { data };
+  }
+  const kinds: Record<string, Scene3DCreatureKind> = {};
+  for (const [k, v] of Object.entries(o.kinds as Record<string, unknown>)) {
+    if (!isCreatureKey(k) || !v || typeof v !== 'object') return null;
+    const kind: Partial<Scene3DCreatureKind> = {};
+    for (const pose of CREATURE_POSES) {
+      const key = (v as Record<string, unknown>)[pose];
+      if (key === undefined) continue;
+      if (!isCreatureKey(key) || !models[key]) return null;
+      kind[pose] = key;
+    }
+    if (!kind.idle) return null;
+    kinds[k] = kind as Scene3DCreatureKind;
+  }
+  return Object.keys(kinds).length ? { models, kinds } : null;
+}
+
 /**
  * Validate an untrusted package (from a file or the network). Returns a clean
  * copy with only known fields, or null. Unknown fields are dropped, so nothing
@@ -90,6 +152,13 @@ export function validateScene3D(raw: unknown): Scene3DPackage | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
   if (o.app !== 'PhandaLedger' || o.kind !== 'scene-3d' || o.version !== 1) return null;
+  if (o.creatures !== undefined) {
+    let total = 0;
+    for (const v of Object.values(((o.creatures as { models?: Record<string, { data?: unknown }> })?.models) ?? {})) {
+      total += typeof v?.data === 'string' ? v.data.length : 0;
+    }
+    if (total > MAX_PACKAGE_BYTES) return null;
+  }
   if (!isVec2(o.originPx) || typeof o.feetPerPx !== 'number' || !(o.feetPerPx > 0) || !Number.isFinite(o.feetPerPx)) return null;
   const m = o.model as Record<string, unknown> | undefined;
   if (!m || typeof m !== 'object') return null;
@@ -129,6 +198,11 @@ export function validateScene3D(raw: unknown): Scene3DPackage | null {
     feetPerPx: o.feetPerPx,
     model,
     ...(typeof o.source === 'string' ? { source: o.source } : {}),
+    ...(() => {
+      if (o.creatures === undefined) return {};
+      const creatures = validateCreatures(o.creatures);
+      return creatures ? { creatures } : {};
+    })(),
   };
 }
 
@@ -220,4 +294,106 @@ export function isNotFloor(name: string, terms: readonly string[]): boolean {
 /** Yaw (radians, three.js convention: 0 looks toward −Z/north) from one point toward another. */
 export function yawToward(from: { x: number; z: number }, to: { x: number; z: number }): number {
   return Math.atan2(-(to.x - from.x), -(to.z - from.z));
+}
+
+// ── Creatures: pose, facing and visibility (pure, unit-tested) ──────────────
+
+/** What a token's figure is doing, from the live map and the party/combat state. */
+export interface CreatureState {
+  asleep: boolean;
+  /** Dead, at 0 HP, unconscious or prone: lying down. */
+  down: boolean;
+  combat: boolean;
+}
+
+/**
+ * Which model to show and whether to lay it on its back. Lying (down or asleep)
+ * wins over combat: a sleeping giant stays asleep until the DM wakes it.
+ */
+export function creaturePose(kind: Scene3DCreatureKind, st: CreatureState): { pose: CreaturePose; key: string; lay: boolean } {
+  if (st.down) return kind.downed ? { pose: 'downed', key: kind.downed, lay: false } : { pose: 'downed', key: kind.idle, lay: true };
+  if (st.asleep) return kind.asleep ? { pose: 'asleep', key: kind.asleep, lay: false } : { pose: 'asleep', key: kind.idle, lay: true };
+  if (st.combat && kind.combat) return { pose: 'combat', key: kind.combat, lay: false };
+  return { pose: 'idle', key: kind.idle, lay: false };
+}
+
+/** Compass bearing in degrees (0 = north, 90 = east) from one model point to another. */
+export function bearingDeg(from: { x: number; z: number }, to: { x: number; z: number }): number {
+  const d = (Math.atan2(to.x - from.x, -(to.z - from.z)) * 180) / Math.PI;
+  return (d + 360) % 360;
+}
+
+/** three.js rotation.y for a figure that faces north at rest and should face `deg`. */
+export function facingToRotationY(deg: number): number {
+  return (-deg * Math.PI) / 180;
+}
+
+/** Shortest signed turn from one compass bearing to another, in degrees (−180..180]. */
+export function turnDeg(from: number, to: number): number {
+  const d = (((to - from) % 360) + 540) % 360 - 180;
+  return d === -180 ? 180 : d;
+}
+
+type Pt = { x: number; y: number };
+
+function segmentsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const o = (p: Pt, q: Pt, r: Pt) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+
+/** True when no wall line (scene-image px) crosses the straight line from a to b. */
+export function lineOfSight(walls: { points: Pt[] }[], a: Pt, b: Pt): boolean {
+  for (const w of walls) {
+    for (let i = 1; i < w.points.length; i++) {
+      if (segmentsCross(a, b, w.points[i - 1], w.points[i])) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Which way a creature faces, in compass degrees. Out of combat it keeps the
+ * facing it was placed with; when alert or in combat it turns to the nearest
+ * party member it can see (no wall between them). Pinned, sleeping and downed
+ * creatures never turn.
+ */
+export function creatureFacing(
+  token: Pick<MapToken, 'facing' | 'pinned' | 'alert'>,
+  st: CreatureState,
+  at: Pt,
+  party: Pt[],
+  walls: { points: Pt[] }[],
+): number {
+  const rest = token.facing ?? 0;
+  if (token.pinned || st.asleep || st.down || !(st.combat || token.alert)) return rest;
+  let best: { d: number; p: Pt } | null = null;
+  for (const p of party) {
+    const d = Math.hypot(p.x - at.x, p.y - at.y);
+    if (d < 1e-6 || (best && d >= best.d)) continue;
+    if (lineOfSight(walls, at, p)) best = { d, p };
+  }
+  return best ? bearingDeg({ x: at.x, z: at.y }, { x: best.p.x, z: best.p.y }) : rest;
+}
+
+/** Grid cells a token covers (at least its anchor cell). */
+export function tokenCells(token: Pick<MapToken, 'col' | 'row' | 'size'>): string[] {
+  const n = Math.max(1, Math.ceil(token.size));
+  const out: string[] = [];
+  for (let dc = 0; dc < n; dc++) for (let dr = 0; dr < n; dr++) out.push(`${token.col + dc},${token.row + dr}`);
+  return out;
+}
+
+/**
+ * Would a player see this token on the 2D map? Hidden tokens never reach
+ * players; with fog on, a token shows only where at least one of its cells
+ * has been revealed (the player fog layer is opaque everywhere else).
+ */
+export function visibleToPlayers(
+  token: Pick<MapToken, 'col' | 'row' | 'size' | 'hidden'>,
+  fog: { fogEnabled: boolean; fogRevealed: string[] | Set<string> },
+): boolean {
+  if (token.hidden) return false;
+  if (!fog.fogEnabled) return true;
+  const revealed = fog.fogRevealed instanceof Set ? fog.fogRevealed : new Set(fog.fogRevealed);
+  return tokenCells(token).some((c) => revealed.has(c));
 }

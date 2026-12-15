@@ -227,6 +227,10 @@ function setCurrentModel(pkg: Scene3DPackage | null, persistIt = true) {
 
 /** DM: whether the live map has a 3D model attached. */
 export function hasCurrentModel(): boolean { return currentModel !== null; }
+/** DM: the creature kinds the live map's 3D model offers for tokens (sorted; empty when none). */
+export function currentCreatureKinds(): string[] {
+  return currentModel?.creatures ? Object.keys(currentModel.creatures.kinds).sort() : [];
+}
 export function onCurrentModelChange(l: () => void): () => void {
   modelListeners.add(l);
   return () => modelListeners.delete(l);

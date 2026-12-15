@@ -9,6 +9,14 @@ import {
   eyeHeightFt,
   yawToward,
   isNotFloor,
+  creaturePose,
+  creatureFacing,
+  bearingDeg,
+  facingToRotationY,
+  turnDeg,
+  lineOfSight,
+  tokenCells,
+  visibleToPlayers,
 } from './scene3d';
 
 function starter() {
@@ -132,5 +140,103 @@ describe('isNotFloor', () => {
     expect(isNotFloor('bridge-edge', ['bridge-edge'])).toBe(true);
     expect(isNotFloor('bridge', ['bridge-edge'])).toBe(false);
     expect(isNotFloor('wall', [])).toBe(false);
+  });
+});
+
+const GLB = 'data:model/gltf-binary;base64,AAAA';
+function withCreatures(creatures: unknown) {
+  return { ...starter(), creatures };
+}
+
+describe('validateScene3D creatures', () => {
+  const good = {
+    models: { giant: { data: GLB }, 'giant-sleep': { data: GLB } },
+    kinds: { giant: { idle: 'giant', asleep: 'giant-sleep' } },
+  };
+  it('keeps a well-formed creature table', () => {
+    const v = validateScene3D(withCreatures(good));
+    expect(v?.creatures?.kinds.giant).toEqual({ idle: 'giant', asleep: 'giant-sleep' });
+    expect(Object.keys(v!.creatures!.models)).toEqual(['giant', 'giant-sleep']);
+  });
+  it('drops creatures that point at missing models or bad keys, but keeps the terrain', () => {
+    expect(validateScene3D(withCreatures({ ...good, kinds: { giant: { idle: 'ogre' } } }))?.creatures).toBeUndefined();
+    expect(validateScene3D(withCreatures({ ...good, kinds: { 'Bad Key': { idle: 'giant' } } }))?.creatures).toBeUndefined();
+    expect(validateScene3D(withCreatures({ models: { giant: { data: 'http://x' } }, kinds: { giant: { idle: 'giant' } } }))?.creatures).toBeUndefined();
+    expect(validateScene3D(withCreatures(good))?.model.format).toBe('starter');
+  });
+  it('drops unknown fields inside a kind', () => {
+    const v = validateScene3D(withCreatures({ models: good.models, kinds: { giant: { idle: 'giant', secret: 'x' } } }));
+    expect(v?.creatures?.kinds.giant).toEqual({ idle: 'giant' });
+  });
+});
+
+describe('creaturePose', () => {
+  const full = { idle: 'gob', asleep: 'gob-sleep', downed: 'gob-prone', combat: 'gob-fight' };
+  const bare = { idle: 'gob' };
+  const st = (o: Partial<{ asleep: boolean; down: boolean; combat: boolean }>) => ({ asleep: false, down: false, combat: false, ...o });
+  it('uses the variant for each state', () => {
+    expect(creaturePose(full, st({}))).toEqual({ pose: 'idle', key: 'gob', lay: false });
+    expect(creaturePose(full, st({ combat: true }))).toEqual({ pose: 'combat', key: 'gob-fight', lay: false });
+    expect(creaturePose(full, st({ asleep: true, combat: true }))).toEqual({ pose: 'asleep', key: 'gob-sleep', lay: false });
+    expect(creaturePose(full, st({ down: true, asleep: true }))).toEqual({ pose: 'downed', key: 'gob-prone', lay: false });
+  });
+  it('falls back to idle, laid down when it should be lying', () => {
+    expect(creaturePose(bare, st({ combat: true })).key).toBe('gob');
+    expect(creaturePose(bare, st({ down: true }))).toEqual({ pose: 'downed', key: 'gob', lay: true });
+    expect(creaturePose(bare, st({ asleep: true }))).toEqual({ pose: 'asleep', key: 'gob', lay: true });
+  });
+});
+
+describe('facing', () => {
+  it('measures compass bearings with +z south', () => {
+    expect(bearingDeg({ x: 0, z: 0 }, { x: 0, z: -5 })).toBe(0);
+    expect(bearingDeg({ x: 0, z: 0 }, { x: 5, z: 0 })).toBe(90);
+    expect(bearingDeg({ x: 0, z: 0 }, { x: 0, z: 5 })).toBe(180);
+    expect(bearingDeg({ x: 0, z: 0 }, { x: -5, z: 0 })).toBe(270);
+  });
+  it('turns a north-facing model to the bearing', () => {
+    // rotation.y = θ maps north (0,0,-1) to (-sin θ, 0, -cos θ); east needs θ = −90°
+    const r = facingToRotationY(90);
+    expect(-Math.sin(r)).toBeCloseTo(1);
+    expect(-Math.cos(r)).toBeCloseTo(0);
+  });
+  it('takes the short way round', () => {
+    expect(turnDeg(350, 10)).toBe(20);
+    expect(turnDeg(10, 350)).toBe(-20);
+    expect(turnDeg(0, 180)).toBe(180);
+  });
+
+  const wall = [{ points: [{ x: 10, y: -10 }, { x: 10, y: 10 }] }];
+  const st = { asleep: false, down: false, combat: true };
+  it('turns to the nearest party member it can see', () => {
+    const party = [{ x: 0, y: -30 }, { x: 20, y: 0 }]; // east one is nearer but behind a wall
+    expect(lineOfSight(wall, { x: 0, y: 0 }, { x: 20, y: 0 })).toBe(false);
+    expect(creatureFacing({ facing: 90 }, st, { x: 0, y: 0 }, party, wall)).toBe(0);
+  });
+  it('keeps its placed facing when calm, pinned, asleep, down or with no one in sight', () => {
+    const party = [{ x: 0, y: -30 }];
+    expect(creatureFacing({ facing: 135 }, { ...st, combat: false }, { x: 0, y: 0 }, party, [])).toBe(135);
+    expect(creatureFacing({ facing: 135, pinned: true }, st, { x: 0, y: 0 }, party, [])).toBe(135);
+    expect(creatureFacing({ facing: 135 }, { ...st, asleep: true }, { x: 0, y: 0 }, party, [])).toBe(135);
+    expect(creatureFacing({ facing: 135 }, { ...st, down: true }, { x: 0, y: 0 }, party, [])).toBe(135);
+    expect(creatureFacing({ facing: 135 }, st, { x: 0, y: 0 }, [{ x: 20, y: 0 }], wall)).toBe(135);
+  });
+  it('turns when alert even out of combat', () => {
+    expect(creatureFacing({ facing: 0, alert: true }, { ...st, combat: false }, { x: 0, y: 0 }, [{ x: 0, y: 30 }], [])).toBe(180);
+  });
+});
+
+describe('visibility', () => {
+  it('lists the cells a token covers', () => {
+    expect(tokenCells({ col: 2, row: 3, size: 1 })).toEqual(['2,3']);
+    expect(tokenCells({ col: 2, row: 3, size: 0.5 })).toEqual(['2,3']);
+    expect(tokenCells({ col: 0, row: 0, size: 2 }).sort()).toEqual(['0,0', '0,1', '1,0', '1,1']);
+  });
+  it('hides hidden tokens and tokens wholly under fog', () => {
+    const fog = { fogEnabled: true, fogRevealed: ['1,1'] };
+    expect(visibleToPlayers({ col: 0, row: 0, size: 1 }, fog)).toBe(false);
+    expect(visibleToPlayers({ col: 0, row: 0, size: 2 }, fog)).toBe(true);
+    expect(visibleToPlayers({ col: 0, row: 0, size: 1, hidden: true }, { fogEnabled: false, fogRevealed: [] })).toBe(false);
+    expect(visibleToPlayers({ col: 5, row: 5, size: 1 }, { fogEnabled: false, fogRevealed: [] })).toBe(true);
   });
 });

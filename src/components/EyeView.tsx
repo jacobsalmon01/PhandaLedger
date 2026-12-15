@@ -551,13 +551,15 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       viewRef.current.at = { x: target.x, z: target.z };
       const eye = new THREE.Vector3(target.x, floor + eyeHeightFt(own.size), target.z);
       if (!viewRef.current.aimed) {
-        // First look: toward the nearest creature in view range, else north
+        // First look: toward the nearest creature in view range (party members
+        // only when no creature is near), else north
         let best: { d: number; x: number; z: number } | null = null;
         for (const t of visibleTokens) {
           if (t.id === own.id) continue;
           const p = toModel(tokenCenterPx(grid, t));
-          const d = Math.hypot(p.x - target.x, p.z - target.z);
-          if (d > 1 && d < 90 && (!best || d < best.d)) best = { d, ...p };
+          // Party members count as farther away, so a creature wins when there is one
+          const d = Math.hypot(p.x - target.x, p.z - target.z) + (t.characterId ? 1000 : 0);
+          if (d % 1000 > 1 && d % 1000 < 90 && (!best || d < best.d)) best = { d, ...p };
         }
         if (best) viewRef.current.yaw = yawToward(target, best);
         viewRef.current.aimed = true;

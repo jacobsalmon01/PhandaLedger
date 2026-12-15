@@ -8,6 +8,7 @@ import {
   pickFloor,
   eyeHeightFt,
   yawToward,
+  isNotFloor,
 } from './scene3d';
 
 function starter() {
@@ -112,5 +113,24 @@ describe('pickFloor', () => {
 
   it('returns null off the model', () => {
     expect(pickFloor([])).toBeNull();
+  });
+});
+
+describe('isNotFloor', () => {
+  const grudd = ['wall', 'cliff', 'shell', 'water', 'ladder', 'grate', 'roof', 'ceiling'];
+  it('matches a term as a whole word anywhere in the name', () => {
+    for (const n of ['roof', 'U_roof', 'L_roof_dam', 'U_wall_hide', 'U_roof_cliff_bark', 'L_Ceiling', 'roof.001']) {
+      expect(isNotFloor(n, grudd)).toBe(true);
+    }
+  });
+  it('keeps walkable parts', () => {
+    for (const n of ['U_floor', 'L_deck', 'L_step', 'U_crown', 'U_ground', 'roofless_floor', 'drywall', '']) {
+      expect(isNotFloor(n, grudd)).toBe(false);
+    }
+  });
+  it('handles hyphenated terms and an empty list', () => {
+    expect(isNotFloor('bridge-edge', ['bridge-edge'])).toBe(true);
+    expect(isNotFloor('bridge', ['bridge-edge'])).toBe(false);
+    expect(isNotFloor('wall', [])).toBe(false);
   });
 });

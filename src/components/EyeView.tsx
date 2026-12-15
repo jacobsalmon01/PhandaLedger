@@ -27,6 +27,7 @@ import {
   markerHeightFt,
   eyeHeightFt,
   yawToward,
+  isNotFloor,
   type Scene3DPackage,
   type Scene3DInfo,
 } from '../types/scene3d';
@@ -100,12 +101,12 @@ async function buildGlb(pkg: Scene3DPackage, scene: THREE.Scene, floors: THREE.O
   const buf = await (await fetch(pkg.model.data)).arrayBuffer();
   const gltf = await new GLTFLoader().parseAsync(buf, '');
   scene.add(gltf.scene);
-  const skip = new Set(pkg.model.notFloor ?? []);
+  const skip = pkg.model.notFloor ?? [];
   gltf.scene.traverse((o) => {
     if (!(o as THREE.Mesh).isMesh) return;
     let p: THREE.Object3D | null = o;
     while (p) {
-      if (skip.has(p.name)) return;
+      if (isNotFloor(p.name, skip)) return;
       p = p.parent;
     }
     floors.push(o);

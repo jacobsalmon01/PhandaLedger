@@ -202,6 +202,21 @@ export function eyeHeightFt(size: number): number {
   return Math.max(1.5, markerHeightFt(size) - 0.6);
 }
 
+/**
+ * Should a model part be ignored when choosing what a token stands on?
+ * A term matches a whole word of the part's name, case-insensitively, so
+ * "roof" excludes "roof", "U_roof" and "L_roof_dam" but not "roofless_floor".
+ */
+export function isNotFloor(name: string, terms: readonly string[]): boolean {
+  const n = name.toLowerCase();
+  return terms.some((t) => {
+    const term = t.toLowerCase();
+    if (!term) return false;
+    const esc = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`).test(n);
+  });
+}
+
 /** Yaw (radians, three.js convention: 0 looks toward −Z/north) from one point toward another. */
 export function yawToward(from: { x: number; z: number }, to: { x: number; z: number }): number {
   return Math.atan2(-(to.x - from.x), -(to.z - from.z));

@@ -9,7 +9,8 @@
  * lights from the normal player broadcast, which already has hidden tokens
  * removed. Creatures show as their models when the scene has them; the server
  * hands out a creature's model only while players can see a token of its kind.
- * Party members stay coloured pillars. Loaded lazily so three.js stays out of
+ * Party members are height-scaled mannequins with name tags; creatures and
+ * other tokens carry no names. Loaded lazily so three.js stays out of
  * the main bundle.
  */
 
@@ -174,6 +175,7 @@ function labelSprite(text: string): THREE.Sprite {
   return sprite;
 }
 
+/** A token with no figure (not a party member, no creature model): a plain pillar, unnamed. */
 function makeMarker(token: MapToken): THREE.Group {
   const g = new THREE.Group();
   const h = markerHeightFt(token.size);
@@ -184,9 +186,6 @@ function makeMarker(token: MapToken): THREE.Group {
   );
   body.position.y = h / 2;
   g.add(body);
-  const label = labelSprite(token.label || '');
-  label.position.y = h + 0.3;
-  g.add(label);
   return g;
 }
 
@@ -235,7 +234,7 @@ function makeMannequin(color: string, label: string, heightFt: number): THREE.Gr
  * north; `lay` puts it on its back for a downed or sleeping creature that has no
  * model of its own for that. The figure turns inside `userData.turn`.
  */
-function makeCreature(template: THREE.Object3D, lay: boolean, label: string): THREE.Group {
+function makeCreature(template: THREE.Object3D, lay: boolean): THREE.Group {
   const g = new THREE.Group();
   const turn = new THREE.Group();
   const fig = template.clone(true);
@@ -245,9 +244,6 @@ function makeCreature(template: THREE.Object3D, lay: boolean, label: string): TH
   fig.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
   turn.add(fig);
   g.add(turn);
-  const tag = labelSprite(label || '');
-  tag.position.y = box.max.y - box.min.y + 0.3;
-  g.add(tag);
   g.userData.turn = turn;
   return g;
 }
@@ -536,16 +532,16 @@ export default function EyeView({ onClose }: { onClose: () => void }) {
       const member = t.characterId ? characters.find((c) => c.id === t.characterId) : undefined;
       const heightFt = member ? raceHeightFt(member.race) : 0;
       const appearance = look && template
-        ? `c|${look.key}|${look.lay}|${t.label}`
+        ? `c|${look.key}|${look.lay}`
         : member
           ? `m|${t.color}|${t.label}|${heightFt.toFixed(2)}`
-          : `p|${t.size}|${t.color}|${t.label}`;
+          : `p|${t.size}|${t.color}`;
       const prev = w.markers.get(t.id);
       let entry = prev;
       if (!prev || prev.group.userData.appearance !== appearance) {
         if (prev) w.scene.remove(prev.group);
         const group = look && template
-          ? makeCreature(template, look.lay, t.label)
+          ? makeCreature(template, look.lay)
           : member
             ? makeMannequin(t.color, t.label, heightFt)
             : makeMarker(t);

@@ -12,6 +12,9 @@ run "npm run lint" npm run lint
 for s in eye-view-smoke eye-view-creatures-smoke token-groups-smoke; do
   out=$(node scripts/$s.mjs 2>&1); echo "$s: $(echo "$out" | tail -1)"
 done
+for s in dm-shell dm-combat dm-inspector dm-map dm-sheet dm-tools; do
+  out=$(node scripts/$s.mjs 2>&1); echo "$(echo "$out" | tail -1)"
+done
 rm -rf tmp/visual/after
 node scripts/visual-baseline.mjs after >/dev/null 2>&1 || echo "visual capture failed"
 npm run visual:compare 2>&1 | grep -E "same|DIFF|MISSING|SIZE|differ" 

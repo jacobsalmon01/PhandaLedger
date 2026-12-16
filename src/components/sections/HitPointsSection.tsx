@@ -43,23 +43,26 @@ export function HitPointsSection({ ch, updateSelected }: Props) {
       expectedNewHp = Math.min(ch.hp.current + amount, ch.hp.max);
     }
 
+    // Copy hp: mutating it in place also changed `ch` (the shared hp object), so the
+    // check below never saw the HP it had before and death saves stayed dismissed.
     updateSelected((c) => {
+      const hp = { ...c.hp };
       if (amount < 0) {
         let dmg = Math.abs(amount);
-        if (c.hp.temp > 0) {
-          const absorbed = Math.min(c.hp.temp, dmg);
-          c.hp.temp -= absorbed;
+        if (hp.temp > 0) {
+          const absorbed = Math.min(hp.temp, dmg);
+          hp.temp -= absorbed;
           dmg -= absorbed;
         }
-        c.hp.current = Math.max(0, c.hp.current - dmg);
+        hp.current = Math.max(0, hp.current - dmg);
       } else {
-        c.hp.current = Math.min(c.hp.current + amount, c.hp.max);
+        hp.current = Math.min(hp.current + amount, hp.max);
         // Reset death saves on healing
-        if (c.hp.current > 0) {
+        if (hp.current > 0) {
           c.deathSaves = { successes: 0, failures: 0 };
         }
       }
-      return c;
+      return { ...c, hp };
     });
 
     if (amount < 0 && ch.hp.current > 0 && expectedNewHp === 0) {

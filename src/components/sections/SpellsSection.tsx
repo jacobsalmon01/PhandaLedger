@@ -522,9 +522,9 @@ export function SpellsSection({ ch, updateSelected }: Props) {
         ({ ...(c.spellSlots[i] ?? { max: 0, used: 0 }) })
       );
 
-      // Drop any currently active concentration spell (concentration is exclusive)
+      // Casting a concentration spell drops any other active one (concentration is exclusive)
       let spells = c.spells.map((s) =>
-        s.concentration && s.active && s.id !== spell.id
+        spell.concentration && s.concentration && s.active && s.id !== spell.id
           ? { ...s, active: false, roundsRemaining: 0 }
           : { ...s }
       );

@@ -20,6 +20,8 @@ import { MapPane } from './MapPane';
 import { CombatPanel } from './CombatPanel';
 import { Inspector } from './Inspector';
 import { Kbd } from './Kbd';
+import { spellFromEntry } from './util';
+import type { SpellEntry } from '../data/spells';
 
 /** Put the DM theme on <body> so Radix portals (menus, dialogs) get it too. */
 function useBodyTheme(theme: string) {
@@ -119,6 +121,27 @@ function PartyDataDialog() {
   );
 }
 
+/** The compendium adds to the selected adventurer, if there is one. */
+function Compendium() {
+  const { selected, updateSelected } = useStore();
+  const onAddSpell = useCallback((entry: SpellEntry, alwaysPrepared: boolean) => {
+    updateSelected((c) => ({ ...c, spells: [...c.spells, spellFromEntry(entry, alwaysPrepared)] }));
+  }, [updateSelected]);
+  return (
+    <div className="dm-legacy-host">
+      <SpellCompendium
+        onClose={() => shell.close()}
+        {...(selected && {
+          onAddSpell,
+          characterName: selected.name || 'spell list',
+          existingSpellNames: new Set(selected.spells.map((s) => s.name)),
+          defaultClass: selected.class,
+        })}
+      />
+    </div>
+  );
+}
+
 export function DmApp() {
   const { theme } = useDmPrefs();
   const { characters, selectCharacter } = useStore();
@@ -135,8 +158,8 @@ export function DmApp() {
         return;
       }
       if (shell.get().dialog || isTyping(e.target)) return;
-      // A modal (ours or a legacy one) takes the keys; popovers and menus do not.
-      if (document.querySelector('.lr-modal-overlay, [data-slot="dialog-content"]')) return;
+      // A modal (ours, a legacy one, or one of the sheet's) takes the keys; popovers and menus do not.
+      if (document.querySelector('.lr-modal-overlay, [data-slot="dialog-content"], .crop-overlay, .death-modal-overlay, .conc-modal-overlay, .sc-overlay')) return;
       if (e.key === 'Escape' && shell.get().sheetOpen) { shell.closeSheet(); return; }
       if (shell.get().sheetOpen) return;
       const run = keyCommand(e);
@@ -160,7 +183,7 @@ export function DmApp() {
       <ShortcutsDialog commands={commands} />
       <Palette commands={commands} />
       <PartyDataDialog />
-      {dialog === 'compendium' && <div className="dm-legacy-host"><SpellCompendium onClose={() => shell.close()} /></div>}
+      {dialog === 'compendium' && <Compendium />}
       {dialog === 'print' && <div className="dm-legacy-host"><PrintSheetsModal characters={characters} onClose={() => shell.close()} /></div>}
     </div>
   );

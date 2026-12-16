@@ -1,4 +1,7 @@
 import type { ConditionEntry } from '../types/conditions';
+import type { PreparedSpell } from '../types/character';
+import type { SpellEntry } from '../data/spells';
+import { uuid } from '../utils/uuid';
 
 /** Small helpers shared by the new DM screen's panels. */
 
@@ -18,3 +21,28 @@ export function tickCondition(conditions: ConditionEntry[], name: string): Condi
     .filter((e) => e.name !== name || (e.rounds ?? 1) > 0);
 }
 
+
+/** A compendium spell as an entry on a character's list (what the legacy "Browse" add did). */
+export function spellFromEntry(entry: SpellEntry, alwaysPrepared: boolean): PreparedSpell {
+  return {
+    id: uuid(),
+    name: entry.name,
+    level: entry.level,
+    concentration: entry.concentration,
+    duration: entry.duration,
+    durationRounds: 0,
+    castingTime: entry.castingTime,
+    range: entry.range,
+    ritual: entry.ritual,
+    components: { ...entry.components },
+    higherLevels: entry.higherLevels,
+    notes: '',
+    description: entry.description,
+    prepared: true,
+    alwaysPrepared,
+    fromItem: false,
+    itemChargesEmpty: false,
+    active: false,
+    roundsRemaining: 0,
+  };
+}

@@ -207,3 +207,9 @@ body.dm-root::after { display: none; }
 .dm-root[data-dm-theme="clean"] .dm-sheet-host :is(.sheet-tab, .section-title, .char-name) {
   letter-spacing: 0.02em;
 }
+
+/* Clean's body font runs wider than Gentium: keep skill names whole in the sheet's six columns */
+.dm-root[data-dm-theme="clean"] .dm-sheet-host .attr-check-row:not(.attr-check-row--save) .attr-check-row__name {
+  font-size: 0.78rem;
+  letter-spacing: -0.01em;
+}

@@ -27,25 +27,25 @@ Mark an item done as `- [x]`, with the check that proves it after the arrow.
 - [x] Player banner / connection state unaffected for players (player view untouched) [pw] → scripts/dm-shell.mjs (player connection state, no DM chrome) + visual:compare
 
 ## Character sheet (all of it, restyled, same behaviour)
-- [ ] Header: portrait upload, crop/zoom modal, remove portrait [pw]
-- [ ] Header: name edit; level · race · class — subclass line [pw]
-- [ ] Header: conditions add/remove, round timers tick, exhaustion levels 1–6 [pw]
-- [ ] Header: inspiration grant/spend [pw]
-- [ ] Header: gold, AC, passive perception, speed, darkvision (editable), hit dice badges [pw]
-- [ ] Hit points: current / max / base / temp, quick −1 −5 −10 +1 +5 +10, amount + Heal / Dmg, Enter applies [pw]
-- [ ] Death saving throw modal at 0 HP: roll, add success/failure, DM override, reset, dismiss [pw]
-- [ ] Concentration check modal on damage while concentrating: roll CON save, keep, end spell, override [pw]
-- [ ] Dead overlay with Resurrect [pw]
-- [ ] Stats: ability scores, modifiers, saves with proficiency, Paladin Aura of Protection, 18 skills, proficiency/expertise [pw]
-- [ ] Combat: armour type, base AC, shield toggle, effective AC with fighting style [pw]
-- [ ] Weapons: add/edit/remove, dice, type, ability, magic bonus, proficient/finesse/versatile/two-handed/ranged, sneak attack, extra attack, GWF, two-weapon offhand [pw]
-- [ ] Spells: list, add/edit/remove, search, prepared/learned/available, prepare all / unprepare all, always prepared, from item, ritual, concentration, round counter and End, cantrip scaling, casting ability, attack bonus, save DC [pw]
-- [ ] Spell slots: 9 levels, spend/restore [pw]
-- [ ] Spell Compendium: search, class/school filters, keyboard navigation, add / add again [pw]
-- [ ] Character tab: identity (class, subclass, race, level, proficiency, background, fighting style) [pw]
-- [ ] Resources: add/remove, spend/restore, max, recharge short/long/manual, description [pw]
-- [ ] Inventory: add/remove items, quantity, value, description, effects (add/mul/set), equipped, send to another character, gold, total value [pw]
-- [ ] Sheet tabs keep their last tab per session (as today) [pw]
+- [x] Header: portrait upload, crop/zoom modal, remove portrait [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Header: name edit; level · race · class — subclass line [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Header: conditions add/remove, round timers tick, exhaustion levels 1–6 [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Header: inspiration grant/spend [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Header: gold, AC, passive perception, speed, darkvision (editable), hit dice badges [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Hit points: current / max / base / temp, quick −1 −5 −10 +1 +5 +10, amount + Heal / Dmg, Enter applies [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Death saving throw modal at 0 HP: roll, add success/failure, DM override, reset, dismiss [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Concentration check modal on damage while concentrating: roll CON save, keep, end spell, override [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Dead overlay with Resurrect [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Stats: ability scores, modifiers, saves with proficiency, Paladin Aura of Protection, 18 skills, proficiency/expertise [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Combat: armour type, base AC, shield toggle, effective AC with fighting style [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Weapons: add/edit/remove, dice, type, ability, magic bonus, proficient/finesse/versatile/two-handed/ranged, sneak attack, extra attack, GWF, two-weapon offhand [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Spells: list, add/edit/remove, search, prepared/learned/available, prepare all / unprepare all, always prepared, from item, ritual, concentration, round counter and End, cantrip scaling, casting ability, attack bonus, save DC [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Spell slots: 9 levels, spend/restore [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Spell Compendium: search, class/school filters, keyboard navigation, add / add again [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Character tab: identity (class, subclass, race, level, proficiency, background, fighting style) [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Resources: add/remove, spend/restore, max, recharge short/long/manual, description [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Inventory: add/remove items, quantity, value, description, effects (add/mul/set), equipped, send to another character, gold, total value [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
+- [x] Sheet tabs keep their last tab per session (as today) [pw] → scripts/dm-sheet.mjs, tmp/screenshots/dm-sheet-*-{clean,classic}.png
 
 ## Combat board (always visible in the right panel)
 - [x] Turn order sorted by initiative; active turn highlighted; round counter [pw] → scripts/dm-combat.mjs

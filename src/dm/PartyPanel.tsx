@@ -130,10 +130,10 @@ export function PartyPanel() {
 
       <div className="mt-auto">
         <Collapsible title="Rests">
-          <RestsSection />
+          <RestsSection embedded />
         </Collapsible>
         <Collapsible title="Dice">
-          <DiceRoller />
+          <DiceRoller embedded />
         </Collapsible>
       </div>
 

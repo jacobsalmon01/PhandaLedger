@@ -43,10 +43,11 @@ interface SkillCheckResult {
   mode: AdvMode; natType: 'nat20' | 'nat1' | null;
 }
 
-export function DiceRoller() {
+/** embedded: shown inside a panel that has its own header (the new DM screen): open, no header of its own. */
+export function DiceRoller({ embedded = false }: { embedded?: boolean } = {}) {
   const { characters, selectedId } = useStore();
 
-  const [expanded, setExpanded]   = useState(false);
+  const [expanded, setExpanded]   = useState(embedded);
   const [tab, setTab]             = useState<'free' | 'skill'>('free');
 
   // ── Free roll ──
@@ -182,7 +183,7 @@ export function DiceRoller() {
 
   return (
     <div className="dice-roller">
-      <button className="dice-roller__header" onClick={() => setExpanded((e) => !e)}>
+      {!embedded && <button className="dice-roller__header" onClick={() => setExpanded((e) => !e)}>
         <span className="dice-roller__chevron">{expanded ? '▾' : '▸'}</span>
         <span className="dice-roller__title">Dice Roller</span>
         {badgeContent && (
@@ -196,7 +197,7 @@ export function DiceRoller() {
             )}
           </span>
         )}
-      </button>
+      </button>}
 
       {expanded && (
         <div className="dice-roller__body">

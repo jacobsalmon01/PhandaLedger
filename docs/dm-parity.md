@@ -96,9 +96,9 @@ Mark an item done as `- [x]`, with the check that proves it after the arrow.
 - [x] Projector view adjust [pw] → scripts/dm-map.mjs
 - [x] Grid settings: show grid, cell size, offset X/Y, colour [pw] → scripts/dm-map.mjs
 - [x] Clear map with confirmation (not next to everyday buttons) [pw] → scripts/dm-map.mjs
-- [ ] Party import/export (JSON, incl. battle map) [pw]
-- [ ] Share via link: whole party / one character, copy [pw]
-- [ ] Print sheets modal: choose adventurers, Letter/A4, preview, download, open in tab [pw]
+- [x] Party import/export (JSON, incl. battle map) [pw] → scripts/dm-tools.mjs
+- [x] Share via link: whole party / one character, copy [pw] → scripts/dm-tools.mjs
+- [x] Print sheets modal: choose adventurers, Letter/A4, preview, download, open in tab [pw] → scripts/dm-tools.mjs
 
 ## Map: direct manipulation
 - [x] Drag a token to move it (snaps; half-size tokens snap to half cells) [pw] → scripts/dm-map.mjs
@@ -108,10 +108,10 @@ Mark an item done as `- [x]`, with the check that proves it after the arrow.
 - [x] Tokens show HP bar (party), condition pips, height badge, dead state, light level; hidden ones dashed [shot] → scripts/dm-map.mjs, tmp/screenshots/dm-map-tokens-{clean,classic}.png
 
 ## Rests and dice
-- [ ] Short rest: who rests (selected / party), hit dice spending modal with CON, full HP [pw]
-- [ ] Long rest: 24 h cooldown, "rest began at", resets short rests used [pw]
-- [ ] Dice roller: free roll d4–d100, advantage / disadvantage, nat 20 / nat 1 [pw]
-- [ ] Dice roller: skill check for a character with advantage / disadvantage [pw]
+- [x] Short rest: who rests (selected / party), hit dice spending modal with CON, full HP [pw] → scripts/dm-tools.mjs
+- [x] Long rest: 24 h cooldown, "rest began at", resets short rests used [pw] → scripts/dm-tools.mjs
+- [x] Dice roller: free roll d4–d100, advantage / disadvantage, nat 20 / nat 1 [pw] → scripts/dm-tools.mjs
+- [x] Dice roller: skill check for a character with advantage / disadvantage [pw] → scripts/dm-tools.mjs
 
 ## Must keep passing
 - [ ] `npm run test`, `npx tsc -b`, `npm run lint` (no new errors), `npm run build` [unit]

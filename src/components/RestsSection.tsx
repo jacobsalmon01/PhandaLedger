@@ -30,14 +30,15 @@ function nowHHMM(): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export function RestsSection() {
+/** embedded: shown inside a panel that has its own header (the new DM screen): open, no header of its own. */
+export function RestsSection({ embedded = false }: { embedded?: boolean } = {}) {
   const {
     selected, selectedId, characters,
     shortRestWithHP, shortRestAllWithHP,
     longRest, longRestAll,
   } = useStore();
 
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(embedded);
   const [pending, setPending] = useState<PendingRest | null>(null);
   const [scope, setScope] = useState<RestScope | null>(null);
   const [timeValue, setTimeValue] = useState(nowHHMM());
@@ -135,7 +136,7 @@ export function RestsSection() {
   return (
     <>
       <div className="rests-section">
-        <button
+        {!embedded && <button
           className="rests-section__header"
           onClick={() => setExpanded((e) => !e)}
         >
@@ -144,7 +145,7 @@ export function RestsSection() {
           {srRemaining < SR_MAX && (
             <span className="rests-section__badge">{srRemaining}/{SR_MAX} SR</span>
           )}
-        </button>
+        </button>}
 
         {expanded && (
           <div className="rests-section__body">

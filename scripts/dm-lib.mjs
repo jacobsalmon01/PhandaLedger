@@ -96,7 +96,8 @@ export async function loadGruddHaug(page, { reveal = /^(Orc [1-5]|Hruk)$/ } = {}
  */
 export async function shotBoth(page, name) {
   const group = page.getByRole('group', { name: 'Look' });
-  const reachable = await group.isVisible().catch(() => false);
+  const covered = await page.locator('.lr-modal-overlay, [data-slot="dialog-overlay"]').count();
+  const reachable = !covered && await group.isVisible().catch(() => false);
   const original = await page.evaluate(() => document.body.dataset.dmTheme);
   for (const theme of ['clean', 'classic']) {
     if (reachable) await group.getByRole('button', { name: theme }).click();

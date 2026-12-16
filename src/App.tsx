@@ -1,16 +1,11 @@
-import { useState, useCallback, useEffect } from 'react';
-import { Sidebar } from './components/Sidebar';
-import { CharacterSheet } from './components/CharacterSheet';
+import { useState, useEffect } from 'react';
 import { BattleMap } from './components/BattleMap';
-import { CombatBoard } from './components/CombatBoard';
-import { PlayerBanner } from './components/PlayerBanner';
 import { PlayerView } from './components/player/PlayerView';
 import { useStore } from './store/useStore';
 import { isPlayerMode, isProjectorMode } from './store/wsClient';
 import { parseShareHash } from './utils/shareUrl';
 import type { PartyExport } from './utils/importExport';
 import { DmApp } from './dm/DmApp';
-import { useDmPrefs } from './dm/prefs';
 
 // ── Incoming share modal ──────────────────────────────────────────────────────
 
@@ -76,12 +71,8 @@ function IncomingShareModal({
 // ── App ───────────────────────────────────────────────────────────────────────
 
 export default function App() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const { characters, replaceParty, mergeCharacters } = useStore();
   const [incomingShare, setIncomingShare] = useState<PartyExport | null>(null);
-  const [showBattleMap, setShowBattleMap] = useState(false);
-  const { layout } = useDmPrefs();
 
   // Apply player-mode / projector-mode body class for CSS-based enforcement.
   useEffect(() => {
@@ -133,42 +124,10 @@ export default function App() {
     />
   );
 
-  if (layout === 'new') {
-    return (
-      <>
-        <DmApp />
-        {shareModal}
-      </>
-    );
-  }
-
   return (
     <>
-    <PlayerBanner />
-    <div id="app">
-      <button
-        className="sidebar-toggle"
-        onClick={() => setSidebarOpen((v) => !v)}
-        aria-label="Toggle sidebar"
-      >
-        {sidebarOpen ? '\u2715' : '\u2630'}
-      </button>
-      <div
-        className={`sidebar-overlay${sidebarOpen ? ' sidebar-overlay--open' : ''}`}
-        onClick={closeSidebar}
-      />
-      <Sidebar
-        open={sidebarOpen}
-        onNavigate={closeSidebar}
-        showBattleMap={showBattleMap}
-        onSetView={(v) => setShowBattleMap(v === 'map')}
-      />
-      {showBattleMap ? <BattleMap /> : <CharacterSheet />}
-
-      <CombatBoard />
-
+      <DmApp />
       {shareModal}
-    </div>
     </>
   );
 }

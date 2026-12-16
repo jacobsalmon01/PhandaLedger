@@ -152,9 +152,12 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   await sceneMenu.getByTitle('Save name').click();
   const renamed = sceneMenu.locator('.bm-scene-row', { hasText: 'Renamed scene' });
   await renamed.waitFor();
-  for (const w of [1500, 1280]) {
+  for (const w of [1500, 1440, 1280]) {
     await page.setViewportSize({ width: w, height: 950 });
+    await page.waitForTimeout(100);
     assert.ok((await page.locator('[data-dm="topbar"]').boundingBox()).height < 60, `top bar stays one row at ${w}px with a long scene name`);
+    assert.ok(await page.locator('[data-dm="topbar"]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `nothing in the top bar is cut off at ${w}px`);
+    if (w >= 1440) assert.ok((await page.locator('[data-dm="map-toolbar"]').boundingBox()).height < 56, `map toolbar stays one row at ${w}px`);
   }
   await page.setViewportSize({ width: 1500, height: 950 });
   // Overwrite (asks first)

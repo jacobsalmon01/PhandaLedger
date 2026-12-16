@@ -1,14 +1,12 @@
 /**
- * Per-browser preferences for the DM screen: which layout (new or legacy)
- * and which look (Clean or Classic). Kept in localStorage under their own
- * keys, apart from the party data.
+ * Per-browser preferences for the DM screen: which look (Clean or Classic).
+ * Kept in localStorage under its own key, apart from the party data.
+ * (The old phandaLedger_dmLayout key from the legacy-layout days is ignored.)
  */
 import { useSyncExternalStore } from 'react';
 
-export type DmLayout = 'new' | 'legacy';
 export type DmTheme = 'clean' | 'classic';
 
-const LAYOUT_KEY = 'phandaLedger_dmLayout';
 const THEME_KEY = 'phandaLedger_dmTheme';
 
 function read<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -21,19 +19,12 @@ function read<T extends string>(key: string, allowed: readonly T[], fallback: T)
 }
 
 let prefs = {
-  layout: read<DmLayout>(LAYOUT_KEY, ['new', 'legacy'], 'new'),
   theme: read<DmTheme>(THEME_KEY, ['clean', 'classic'], 'clean'),
 };
 const listeners = new Set<() => void>();
 
 function save(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* private mode: session only */ }
-}
-
-export function setDmLayout(layout: DmLayout) {
-  prefs = { ...prefs, layout };
-  save(LAYOUT_KEY, layout);
-  listeners.forEach((l) => l());
 }
 
 export function setDmTheme(theme: DmTheme) {

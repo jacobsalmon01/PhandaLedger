@@ -23,8 +23,6 @@ export interface MapUiState {
   groupIds: string[];
   selectedTemplateId: string | null;
   selectedLightSourceId: string | null;
-  groupPromoteAnchor: Anchor;
-  groupDeleteArmed: boolean;
   showAddMenu: boolean;
   tokenMenuAnchor: Anchor;
   showAoeMenu: boolean;
@@ -48,9 +46,6 @@ export interface MapUiState {
   showGridPanel: boolean;
   gridPanelAnchor: Anchor;
   projectorControlMode: boolean;
-  showPromoteMenu: boolean;
-  promoteAnchor: Anchor;
-  figureAnchor: Anchor;
   /** Mirrors of <BattleMap>'s view state, for display elsewhere (read-only here). */
   zoom: number;
   mapLoaded: boolean;
@@ -63,8 +58,6 @@ const DEFAULTS: MapUiState = {
   groupIds: [],
   selectedTemplateId: null,
   selectedLightSourceId: null,
-  groupPromoteAnchor: null,
-  groupDeleteArmed: false,
   showAddMenu: false,
   tokenMenuAnchor: null,
   showAoeMenu: false,
@@ -88,9 +81,6 @@ const DEFAULTS: MapUiState = {
   showGridPanel: false,
   gridPanelAnchor: null,
   projectorControlMode: false,
-  showPromoteMenu: false,
-  promoteAnchor: null,
-  figureAnchor: null,
   zoom: 1,
   mapLoaded: false,
   sceneName: null,

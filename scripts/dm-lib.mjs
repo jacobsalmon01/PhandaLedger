@@ -35,7 +35,8 @@ export async function seedState({ initiative = [] } = {}) {
 
 /**
  * Run a check: fn({ page, browser, port, ... }) with a DM page already open.
- * Options: layout ('new' default), theme, viewport, state.
+ * Options: theme, viewport, state, query, layoutPref (a leftover value for the
+ * retired phandaLedger_dmLayout key, to prove it is ignored).
  */
 export async function runCheck(name, fn, opts = {}) {
   const port = opts.port ?? 3300 + Math.floor(Math.random() * 400);
@@ -47,15 +48,15 @@ export async function runCheck(name, fn, opts = {}) {
     const state = opts.state ?? await seedState();
     const page = await browser.newPage({ viewport: opts.viewport ?? { width: 1500, height: 950 } });
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript(([s, layout, theme]) => {
+    await page.addInitScript(([s, layoutPref, theme]) => {
       if (location.protocol !== 'http:') return;
       if (!localStorage.getItem('dm-check-seeded')) {
         localStorage.setItem('phandaLedger_state', s);
-        if (layout) localStorage.setItem('phandaLedger_dmLayout', layout);
+        if (layoutPref) localStorage.setItem('phandaLedger_dmLayout', layoutPref);
         if (theme) localStorage.setItem('phandaLedger_dmTheme', theme);
         localStorage.setItem('dm-check-seeded', '1');
       }
-    }, [JSON.stringify(state), opts.layout ?? 'new', opts.theme ?? 'clean']);
+    }, [JSON.stringify(state), opts.layoutPref ?? null, opts.theme ?? 'clean']);
     await page.goto(`http://127.0.0.1:${port}/${opts.query ?? ''}`);
     await page.waitForTimeout(700);
     await fn({ page, browser, port, dmToken, errors });

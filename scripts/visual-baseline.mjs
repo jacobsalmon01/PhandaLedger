@@ -8,7 +8,7 @@
  *   SCENE_LIBRARY=... OUT=tmp/visual/after node scripts/visual-baseline.mjs
  *   node scripts/visual-compare.mjs tmp/visual/before tmp/visual/after
  *
- * Captures the legacy DM screens (sheet tabs, sidebar tools, battle map, combat
+ * Captures the DM screen (sheet tabs, rests and dice, battle map, combat
  * board), the player view on a phone and a desktop, and the projector view.
  * Animations are frozen so runs compare pixel for pixel.
  */
@@ -54,24 +54,26 @@ const shot = async (page, name) => {
 };
 try {
   const dm = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  // The DM shots are of the legacy layout (the new DM screen has its own checks: scripts/dm-*.mjs)
-  await dm.addInitScript((s) => { if (!localStorage.getItem('vb-seeded')) { localStorage.setItem('phandaLedger_state', s); localStorage.setItem('phandaLedger_dmLayout', 'legacy'); localStorage.setItem('vb-seeded', '1'); } }, JSON.stringify(state));
+  // DM shots are of the DM screen (src/dm); its behaviour has its own checks in scripts/dm-*.mjs.
+  // They exist to catch accidental changes; what must stay identical is the player and projector set.
+  await dm.addInitScript((s) => { if (!localStorage.getItem('vb-seeded')) { localStorage.setItem('phandaLedger_state', s); localStorage.setItem('vb-seeded', '1'); } }, JSON.stringify(state));
   await dm.goto(`http://127.0.0.1:${PORT}/`);
   await dm.waitForTimeout(800);
+  await dm.locator('[data-dm="party-row"]').first().click();
+  await dm.locator('[data-dm="sheet"]').waitFor();
+  await dm.locator('.sheet-tab', { hasText: 'Stats' }).click();
   await shot(dm, 'dm-sheet-stats');
   for (const tab of ['Combat', 'Spells', 'Character', 'Inventory']) {
     await dm.locator('.sheet-tab', { hasText: tab }).click();
     await shot(dm, `dm-sheet-${tab.toLowerCase()}`);
   }
   await dm.locator('.sheet-tab', { hasText: 'Stats' }).click();
-  for (const s of ['Dice Roller', 'Rests', 'DM Tools']) await dm.getByText(s, { exact: true }).first().click();
+  await dm.locator('[data-dm="back-to-map"]').click();
+  for (const s of ['Rests', 'Dice']) await dm.getByRole('button', { name: s, exact: true }).click();
   await shot(dm, 'dm-sidebar-tools');
-  await dm.locator('.cb-launch').click();
   await shot(dm, 'dm-combat-board');
-  await dm.keyboard.press('Escape');
 
-  await dm.getByText('Battle Map', { exact: true }).first().click();
-  await dm.getByText('Scenes & Import').click();
+  await dm.locator('[data-dm="scene"]').click();
   const chooser = dm.waitForEvent('filechooser');
   await dm.locator('[title^="Import scenes"]').click();
   await (await chooser).setFiles(sceneFile);
@@ -85,9 +87,9 @@ try {
   await shot(dm, 'dm-map');
   await dm.locator('.bm-token', { has: dm.locator('.bm-token__label', { hasText: /^DA$/ }) }).click({ force: true });
   await shot(dm, 'dm-map-token-selected');
-  await dm.locator('[title="Place token"]').click();
+  await dm.locator('[data-dm="add-token"]').click();
   await shot(dm, 'dm-map-place-menu');
-  await dm.locator('[title="Place token"]').click();
+  await dm.locator('[data-dm="add-token"]').click();
 
   for (const [name, vp] of [['player-phone', { width: 390, height: 844 }], ['player-desktop', { width: 1280, height: 800 }]]) {
     const p = await browser.newPage({ viewport: vp });

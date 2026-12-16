@@ -1,11 +1,10 @@
 import React, { useState, useRef, useEffect, useMemo, lazy, Suspense } from 'react';
-import { tokensInBox, toggleId, unionIds, groupShift, promotableInGroup, sharedLabelBase } from '../utils/tokenGroups';
+import { tokensInBox, toggleId, unionIds, groupShift } from '../utils/tokenGroups';
 import { createPortal } from 'react-dom';
 import {
   useBattleMapStore,
   listScenes, saveSceneAs, overwriteScene, renameScene, deleteScene, loadScene,
   exportSceneLibrary, importSceneLibrary,
-  currentCreatureKinds, onCurrentModelChange,
   type SceneSummary,
 } from '../store/useBattleMapStore';
 import { triggerDownload } from '../utils/importExport';
@@ -1198,19 +1197,18 @@ function LightingPanel({
 // ── BattleMap component ───────────────────────────────────────────────────────
 
 // Facing picker layout for a token's 3D figure (degrees; -1 = centre gap)
-const COMPASS: Array<[string, number]> = [['NW', 315], ['N', 0], ['NE', 45], ['W', 270], ['', -1], ['E', 90], ['SW', 225], ['S', 180], ['SE', 135]];
 
-export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = {}) {
+export function BattleMap() {
   const {
     mapImage, tokens, templates,
     gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor,
     fogEnabled, fogRevealed, pendingMove,
     lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells,
     imgScale,
-    setMapImage, addToken, updateToken, moveToken, removeToken, updateTokens, removeTokens,
+    setMapImage, addToken, updateToken, moveToken, removeToken, updateTokens,
     addTemplate, updateTemplate, removeTemplate,
     updateGridConfig, clearMap,
-    setFogEnabled, revealFog, coverFog, setPendingMove,
+    revealFog, coverFog, setPendingMove,
     setLightingEnabled, setAmbientLightDefault,
     paintAmbientLight, clearAmbientLight,
     addLightSource, moveLightSource, removeLightSource,
@@ -1228,9 +1226,6 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
   const ownTokenOnMap = !!selectedId && tokens.some((t) => t.characterId === selectedId);
 
   // ── DM: which 3D figure a token shows in players' eye views ──
-  const [creatureKinds, setCreatureKinds] = useState<string[]>(() => (isPlayerMode ? [] : currentCreatureKinds()));
-  useEffect(() => (isPlayerMode ? undefined : onCurrentModelChange(() => setCreatureKinds(currentCreatureKinds()))), []);
-  const [figureAnchor, setFigureAnchor] = useMapUiField('figureAnchor');
 
   // ── View state ──
   const [zoom, setZoom] = useState(1);
@@ -1249,8 +1244,6 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
   const [groupIds, setGroupIds] = useMapUiField('groupIds');
   const [groupDrag, setGroupDrag] = useState<{ dx: number; dy: number } | null>(null);
   const [selectBox, setSelectBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const [groupPromoteAnchor, setGroupPromoteAnchor] = useMapUiField('groupPromoteAnchor');
-  const [groupDeleteArmed, setGroupDeleteArmed] = useMapUiField('groupDeleteArmed');
   const groupSet = useMemo(() => new Set(groupIds), [groupIds]);
   const groupTokens = useMemo(() => tokens.filter((t) => groupSet.has(t.id)), [tokens, groupSet]);
   const [showAddMenu, setShowAddMenu] = useMapUiField('showAddMenu');
@@ -1267,7 +1260,7 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
 
   // ── Fog of war state ──
   const [fogMode, setFogMode] = useMapUiField('fogMode');
-  const [fogBrushSize, setFogBrushSize] = useMapUiField('fogBrushSize');
+  const [fogBrushSize] = useMapUiField('fogBrushSize');
   const [fogBrushPreview, setFogBrushPreview] = useState<string[]>([]);
 
   // ── Lighting state ──
@@ -1277,18 +1270,16 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
   const [lightBrushPreview, setLightBrushPreview] = useState<string[]>([]);
   const [lightMaskMode, setLightMaskMode] = useMapUiField('lightMaskMode');
   const [showLightPanel, setShowLightPanel] = useMapUiField('showLightPanel');
-  const [lightPanelAnchor, setLightPanelAnchor] = useMapUiField('lightPanelAnchor');
+  const [lightPanelAnchor] = useMapUiField('lightPanelAnchor');
   const [selectedLightSourceId, setSelectedLightSourceId] = useMapUiField('selectedLightSourceId');
   // Picking a template or light ends the group, like picking a single token does
   useEffect(() => {
     if (selectedTemplateId || selectedLightSourceId) setGroupIds([]);
   }, [selectedTemplateId, selectedLightSourceId, setGroupIds]);
-  useEffect(() => { setGroupDeleteArmed(false); }, [groupIds, setGroupDeleteArmed]);
   const [dragLightSourceId, setDragLightSourceId] = useState<string | null>(null);
   const [dragLightPos, setDragLightPos] = useState({ x: 0, y: 0 });
   const lightCanvasRef = useRef<HTMLCanvasElement>(null);
   const lightPreviewCanvasRef = useRef<HTMLCanvasElement>(null);
-  const lightPanelWrapRef = useRef<HTMLDivElement>(null);
 
   // ── Battle mode (movement-limited dragging for PC tokens) ──
   const [battleMode, setBattleMode] = useMapUiField('battleMode');
@@ -1306,8 +1297,7 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
 
   // ── Grid config panel ──
   const [showGridPanel, setShowGridPanel] = useMapUiField('showGridPanel');
-  const gridPanelRef = useRef<HTMLDivElement>(null);
-  const [gridPanelAnchor, setGridPanelAnchor] = useMapUiField('gridPanelAnchor');
+  const [gridPanelAnchor] = useMapUiField('gridPanelAnchor');
 
   // ── Projector control (DM side) ──
   const [projectorControlMode, setProjectorControlMode] = useMapUiField('projectorControlMode');
@@ -1323,11 +1313,8 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
   // ── Refs ──
   const viewportRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const addMenuWrapRef = useRef<HTMLDivElement>(null);
-  const [tokenMenuAnchor, setTokenMenuAnchor] = useMapUiField('tokenMenuAnchor');
-  const aoeMenuWrapRef = useRef<HTMLDivElement>(null);
-  const [aoeMenuAnchor, setAoeMenuAnchor] = useMapUiField('aoeMenuAnchor');
-  const sceneMenuWrapRef = useRef<HTMLDivElement>(null);
+  const [tokenMenuAnchor] = useMapUiField('tokenMenuAnchor');
+  const [aoeMenuAnchor] = useMapUiField('aoeMenuAnchor');
   const [sceneMenuAnchor, setSceneMenuAnchor] = useMapUiField('sceneMenuAnchor');
   const [showSceneMenu, setShowSceneMenu] = useMapUiField('showSceneMenu');
   const [confirmLoadScene, setConfirmLoadScene] = useMapUiField('confirmLoadScene');
@@ -1336,7 +1323,7 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
 
   // Vector wall drawing (freehand caves + straight walls, not tile-bound)
   const [wallDrawMode, setWallDrawMode] = useMapUiField('wallDrawMode');
-  const [wallSubMode, setWallSubMode] = useMapUiField('wallSubMode');
+  const [wallSubMode] = useMapUiField('wallSubMode');
   const [wallDraftPoints, setWallDraftPoints] = useState<Array<{ x: number; y: number }> | null>(null);
   const [wallCursor, setWallCursor] = useState<{ x: number; y: number } | null>(null);
   const wallStrokeRef = useRef(false);
@@ -1357,12 +1344,6 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
   }, []);
 
   // Promote an unlinked token to the combat board (map-first flow)
-  const [showPromoteMenu, setShowPromoteMenu] = useMapUiField('showPromoteMenu');
-  const [promoteAnchor, setPromoteAnchor] = useMapUiField('promoteAnchor');
-  const [promoteName, setPromoteName] = useState('');
-  const [promoteInit, setPromoteInit] = useState('');
-  const [promoteHp, setPromoteHp] = useState('');
-  const [promoteAll, setPromoteAll] = useState(true);
   const gridCanvasRef = useRef<HTMLCanvasElement>(null);
   const fogCanvasRef = useRef<HTMLCanvasElement>(null);
   const fogPreviewCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -3058,8 +3039,6 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
     }
     setSelectedTemplateId(null);
     setSelectedLightSourceId(null);
-    setGroupDeleteArmed(false);
-    setGroupPromoteAnchor(null);
   }
 
   // ── Token add handlers ──
@@ -3075,12 +3054,6 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
     setShowAddMenu(false);
   }
 
-  // Close the promote popover whenever the selection moves elsewhere
-  useEffect(() => {
-    setFigureAnchor(null);
-    setShowPromoteMenu(false);
-  }, [selectedTokenId, setFigureAnchor, setShowPromoteMenu]);
-
   /** Sibling tokens a promote can batch over: unlinked, same color, same label prefix. */
   function promoteBatchFor(token: MapToken): MapToken[] {
     const labelBase = (token.label || '').replace(/\d+$/, '');
@@ -3094,25 +3067,6 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
         if (isNaN(na) || isNaN(nb)) return 0;
         return na - nb;
       });
-  }
-
-  function handlePromoteTokens(toks: MapToken[]) {
-    const base = promoteName.trim() || 'Enemy';
-    const names = npcNameSeries(initiative, base, toks.length);
-    const init = parseInt(promoteInit, 10) || 0;
-    const hp = parseInt(promoteHp, 10) || 0;
-    toks.forEach((tok, i) => {
-      const id = uuid();
-      addInitiativeEntry({
-        id,
-        name: names[i],
-        initiative: init,
-        type: 'npc',
-        ...(hp > 0 ? { hp, maxHp: hp } : {}),
-      });
-      updateToken(tok.id, { initiativeEntryId: id, label: npcTokenLabel(names[i]) });
-    });
-    setShowPromoteMenu(false);
   }
 
   function handleAddNpcToken(entry: InitiativeEntry, opts: { hidden: boolean; size: number }) {
@@ -3539,8 +3493,8 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
   return (
     <main className="main bm">
 
-      {/* New DM screen: its own toolbar and inspector drive these menus */}
-      {!isPlayerMode && layout === 'dm' && (
+      {/* DM screen: its toolbar (src/dm) and inspector drive these menus */}
+      {!isPlayerMode && (
         <>
           <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUpload} hidden />
           {showAddMenu && tokenMenuAnchor && createPortal(
@@ -3576,664 +3530,6 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
         </>
       )}
 
-      {/* DM toolbar */}
-      {!isPlayerMode && layout !== 'dm' && (
-        <div className="bm-toolbar">
-          <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUpload} hidden />
-
-          {/* ── Left: map & placement ── */}
-          <div className="bm-toolbar__group">
-            <button className="bm-toolbar__icon-btn" onClick={() => fileInputRef.current?.click()} title="Upload map image">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2v8M4 6l4-4 4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M2 11v2a1 1 0 001 1h10a1 1 0 001-1v-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
-            </button>
-
-            <span className="bm-toolbar__div" />
-
-            <div ref={addMenuWrapRef}>
-              <button
-                className={`bm-toolbar__icon-btn bm-toolbar__icon-btn--gold${showAddMenu ? ' bm-toolbar__icon-btn--active' : ''}`}
-                onClick={() => {
-                  const next = !showAddMenu;
-                  if (next && addMenuWrapRef.current) {
-                    const rect = addMenuWrapRef.current.getBoundingClientRect();
-                    setTokenMenuAnchor({ top: rect.bottom + 6, left: Math.max(8, rect.left) });
-                  }
-                  setShowAddMenu(next);
-                  setShowAoeMenu(false);
-                  setShowSceneMenu(false);
-                  setShowGridPanel(false);
-                }}
-                title="Place token"
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="6" r="3" stroke="currentColor" strokeWidth="1.5"/><path d="M3 14c0-2.8 2.2-5 5-5s5 2.2 5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><path d="M13 3v4M11 5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
-              </button>
-              {showAddMenu && tokenMenuAnchor && createPortal(
-                <AddTokenMenu
-                  characters={characters}
-                  npcEntries={initiative.filter((e) => e.type === 'npc')}
-                  tokens={tokens}
-                  onAddPartyToken={handleAddPartyToken}
-                  onAddNpcToken={handleAddNpcToken}
-                  onAddCustomToken={handleAddCustomToken}
-                  style={{ position: 'fixed', top: tokenMenuAnchor.top, left: tokenMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                />,
-                document.body
-              )}
-            </div>
-
-            <div ref={aoeMenuWrapRef}>
-              <button
-                className={`bm-toolbar__icon-btn bm-toolbar__icon-btn--purple${showAoeMenu ? ' bm-toolbar__icon-btn--active' : ''}`}
-                onClick={() => {
-                  const next = !showAoeMenu;
-                  if (next && aoeMenuWrapRef.current) {
-                    const rect = aoeMenuWrapRef.current.getBoundingClientRect();
-                    setAoeMenuAnchor({ top: rect.bottom + 6, left: Math.max(8, rect.left) });
-                  }
-                  setShowAoeMenu(next);
-                  setShowAddMenu(false);
-                  setShowGridPanel(false);
-                }}
-                title="Place area-of-effect template"
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2"/><circle cx="8" cy="8" r="2" fill="currentColor" fillOpacity="0.4"/></svg>
-              </button>
-              {showAoeMenu && aoeMenuAnchor && createPortal(
-                <AddAoeMenu
-                  onAdd={handleAddTemplate}
-                  style={{ position: 'fixed', top: aoeMenuAnchor.top, left: aoeMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                />,
-                document.body
-              )}
-            </div>
-
-            <span className="bm-toolbar__div" />
-
-            <button
-              className={`bm-toolbar__icon-btn${measureMode ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--blue' : ''}`}
-              onClick={() => {
-                const next = !measureMode;
-                setMeasureMode(next);
-                setMeasureStart(null);
-                setMeasureEnd(null);
-                if (next) { setFogMode(false); setFogBrushPreview([]); setLightMode(false); setLightBrushPreview([]); }
-              }}
-              title="Measure distance (5 ft/square)"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 14L14 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><path d="M10 2h4v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M6 14H2v-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            </button>
-
-            <button
-              className={`bm-toolbar__icon-btn${fogMode ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--cyan' : ''}`}
-              onClick={() => {
-                const next = !fogMode;
-                setFogMode(next);
-                if (!next) setFogBrushPreview([]);
-                if (next) { setMeasureMode(false); setMeasureStart(null); setMeasureEnd(null); setLightMode(false); setLightBrushPreview([]); }
-              }}
-              title="Fog of war — click to reveal, shift+click to cover"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 10c1-1.5 2.5-2 4-1s3 .5 4-1 2.5-2 4-1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><path d="M2 6c1-1.5 2.5-2 4-1s3 .5 4-1 2.5-2 4-1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.5"/></svg>
-            </button>
-
-            {fogMode && (
-              <div className="bm-toolbar__fog-inline">
-                <label className="bm-toolbar__fog-toggle" title="Enable fog of war">
-                  <input type="checkbox" checked={fogEnabled} onChange={(e) => setFogEnabled(e.target.checked)} />
-                </label>
-                <input
-                  className="bm-toolbar__fog-brush-input"
-                  type="number"
-                  min="1"
-                  max="50"
-                  step="1"
-                  value={fogBrushSize}
-                  onChange={(e) => {
-                    const v = parseInt(e.target.value, 10);
-                    if (!isNaN(v) && v >= 1 && v <= 50) setFogBrushSize(v);
-                  }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                  title="Brush diameter (cells)"
-                />
-                <button
-                  className="bm-toolbar__fog-btn"
-                  onClick={() => {
-                    if (!imgSize.w || !imgSize.h) return;
-                    const cols = Math.ceil(imgSize.w / gridCellSize);
-                    const rows = Math.ceil(imgSize.h / gridCellSize);
-                    const all: string[] = [];
-                    for (let c = 0; c < cols; c++)
-                      for (let r = 0; r < rows; r++)
-                        all.push(`${c},${r}`);
-                    revealFog(all);
-                  }}
-                  title="Reveal all"
-                >
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.2"/><path d="M4 6l1.5 1.5L8 4.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                </button>
-                <button
-                  className="bm-toolbar__fog-btn"
-                  onClick={() => {
-                    if (!imgSize.w || !imgSize.h) return;
-                    const cols = Math.ceil(imgSize.w / gridCellSize);
-                    const rows = Math.ceil(imgSize.h / gridCellSize);
-                    const all: string[] = [];
-                    for (let c = 0; c < cols; c++)
-                      for (let r = 0; r < rows; r++)
-                        all.push(`${c},${r}`);
-                    coverFog(all);
-                  }}
-                  title="Cover all"
-                >
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1.5" y="1.5" width="9" height="9" rx="1" stroke="currentColor" strokeWidth="1.2"/><path d="M4 4l4 4M8 4l-4 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg>
-                </button>
-              </div>
-            )}
-
-            <button
-              className={`bm-toolbar__icon-btn${wallDrawMode ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--amber' : ''}`}
-              onClick={() => {
-                const next = !wallDrawMode;
-                setWallDrawMode(next);
-                setWallDraftPoints(null);
-                setWallCursor(null);
-                wallStrokeRef.current = false;
-                if (next) {
-                  setFogMode(false); setFogBrushPreview([]);
-                  setMeasureMode(false); setMeasureStart(null); setMeasureEnd(null);
-                  setLightMode(false); setLightBrushPreview([]); setShowLightPanel(false);
-                }
-              }}
-              title="Draw walls — freehand or straight lines that block light (shift+click erases)"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 5.5h13M1.5 10.5h13M5 1.5v4M11 1.5v4M8 5.5v5M5 10.5v4M11 10.5v4" stroke="currentColor" strokeWidth="1.2"/><rect x="1.5" y="1.5" width="13" height="13" stroke="currentColor" strokeWidth="1.2"/></svg>
-            </button>
-
-            {wallDrawMode && (
-              <div className="bm-toolbar__fog-inline">
-                <button
-                  className={`bm-toolbar__fog-btn${wallSubMode === 'draw' ? ' bm-toolbar__fog-btn--active' : ''}`}
-                  onClick={() => { setWallSubMode('draw'); setWallDraftPoints(null); }}
-                  title="Freehand — drag to trace curved cave walls"
-                >
-                  Draw
-                </button>
-                <button
-                  className={`bm-toolbar__fog-btn${wallSubMode === 'line' ? ' bm-toolbar__fog-btn--active' : ''}`}
-                  onClick={() => { setWallSubMode('line'); setWallDraftPoints(null); }}
-                  title="Straight lines — click to place corners, double-click or Enter to finish"
-                >
-                  Line
-                </button>
-              </div>
-            )}
-
-            <div ref={lightPanelWrapRef}>
-              <button
-                className={`bm-toolbar__icon-btn${lightMode ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--amber' : ''}`}
-                onClick={() => {
-                  const next = !lightMode;
-                  setLightMode(next);
-                  if (!next) { setLightBrushPreview([]); setShowLightPanel(false); }
-                  if (next) {
-                    setFogMode(false); setFogBrushPreview([]); setMeasureMode(false); setMeasureStart(null); setMeasureEnd(null);
-                    if (lightPanelWrapRef.current) {
-                      const rect = lightPanelWrapRef.current.getBoundingClientRect();
-                      setLightPanelAnchor({ top: rect.bottom + 6, left: Math.max(8, rect.left) });
-                    }
-                    setShowLightPanel(true);
-                  }
-                }}
-                title="Lighting — paint ambient light levels and place light sources"
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="6" r="4" stroke="currentColor" strokeWidth="1.5"/><path d="M6 10v2a2 2 0 004 0v-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><path d="M5 3L4 1.5M11 3l1-1.5M8 2V0.5M3 6H1.5M14.5 6H13" stroke="currentColor" strokeWidth="1" strokeLinecap="round" opacity="0.6"/></svg>
-              </button>
-              {showLightPanel && lightPanelAnchor && lightPanelEl(lightPanelAnchor)}
-            </div>
-
-            <div ref={sceneMenuWrapRef}>
-              <button
-                className={`bm-toolbar__icon-btn${showSceneMenu ? ' bm-toolbar__icon-btn--active' : ''}`}
-                onClick={() => {
-                  const next = !showSceneMenu;
-                  if (next && sceneMenuWrapRef.current) {
-                    const rect = sceneMenuWrapRef.current.getBoundingClientRect();
-                    setSceneMenuAnchor({ top: rect.bottom + 6, left: Math.max(8, rect.left) });
-                  }
-                  setShowSceneMenu(next);
-                  setShowAddMenu(false);
-                  setShowAoeMenu(false);
-                  setShowGridPanel(false);
-                }}
-                title="Scenes — save and load complete map setups (map, tokens, fog, lighting)"
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2l6 3-6 3-6-3 6-3z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/><path d="M2 8l6 3 6-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/><path d="M2 11l6 3 6-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" opacity="0.55"/></svg>
-              </button>
-              {showSceneMenu && sceneMenuAnchor && createPortal(
-                <SceneMenu
-                  hasMap={mapImage !== null}
-                  npcEntries={initiative.filter((e) => e.type === 'npc')}
-                  onLoadRequest={(s) => setConfirmLoadScene(s)}
-                  style={{ position: 'fixed', top: sceneMenuAnchor.top, left: sceneMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                />,
-                document.body
-              )}
-            </div>
-          </div>
-
-          {/* ── Center: battle mode toggle + active move ── */}
-          <div className="bm-toolbar__group bm-toolbar__group--battle">
-            <button
-              className={`bm-toolbar__battle-toggle${battleMode ? ' bm-toolbar__battle-toggle--active' : ''}`}
-              onClick={() => {
-                const next = !battleMode;
-                setBattleMode(next);
-                if (!next && activePcMove) handleCancelMove();
-              }}
-              title={battleMode ? 'Battle mode ON — PC drags limited by speed' : 'Free mode — unrestricted movement'}
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M7 1l1.5 3.5L13 5l-3 2.5L11 12 7 9.5 3 12l1-4.5L1 5l4.5-.5z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" fill={battleMode ? 'currentColor' : 'none'} fillOpacity="0.25"/>
-              </svg>
-              <span>{battleMode ? 'Battle' : 'Free'}</span>
-            </button>
-          </div>
-
-          {/* ── Right: view & danger ── */}
-          <div className="bm-toolbar__group">
-            <div className="bm-toolbar__zoom">
-              <button className="bm-toolbar__icon-btn bm-toolbar__icon-btn--sm" onClick={() => zoomBy(0.8)} title="Zoom out">{'\u2212'}</button>
-              <span className="bm-toolbar__zoom-value">{Math.round(zoom * 100)}%</span>
-              <button className="bm-toolbar__icon-btn bm-toolbar__icon-btn--sm" onClick={() => zoomBy(1.25)} title="Zoom in">+</button>
-              <button className="bm-toolbar__icon-btn bm-toolbar__icon-btn--sm" onClick={fitToView} title="Fit to view">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="1" width="10" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.2"/><rect x="3.5" y="3.5" width="5" height="5" rx="0.5" fill="currentColor" fillOpacity="0.3"/></svg>
-              </button>
-            </div>
-
-            <span className="bm-toolbar__div" />
-
-            <button
-              className={`bm-toolbar__icon-btn bm-toolbar__icon-btn--cyan${projectorControlMode ? ' bm-toolbar__icon-btn--active' : ''}`}
-              onClick={toggleProjectorControl}
-              title={projectorControlMode ? 'Stop adjusting projector' : 'Adjust projector view'}
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <rect x="1" y="3" width="14" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.3"/>
-                <path d="M6 14h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
-                <path d="M8 12v2" stroke="currentColor" strokeWidth="1.3"/>
-              </svg>
-            </button>
-
-            <span className="bm-toolbar__div" />
-
-            <div ref={gridPanelRef}>
-              <button
-                className={`bm-toolbar__icon-btn${showGridPanel ? ' bm-toolbar__icon-btn--active' : ''}`}
-                onClick={() => {
-                  const next = !showGridPanel;
-                  if (next && gridPanelRef.current) {
-                    const rect = gridPanelRef.current.getBoundingClientRect();
-                    setGridPanelAnchor({ top: rect.bottom + 6, left: Math.min(rect.left, window.innerWidth - 260) });
-                  }
-                  setShowGridPanel(next);
-                  setShowAddMenu(false);
-                  setShowAoeMenu(false);
-                  setShowSceneMenu(false);
-                }}
-                title="Grid settings"
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1 5.5h14M1 10.5h14M5.5 1v14M10.5 1v14" stroke="currentColor" strokeWidth="1.2" opacity="0.9"/></svg>
-              </button>
-              {showGridPanel && gridPanelAnchor && gridPanelEl(gridPanelAnchor)}
-            </div>
-
-            {groupTokens.length >= 2 && (() => {
-              const targets = promotableInGroup(groupTokens);
-              const skipped = groupTokens.length - targets.length;
-              const previewNames = npcNameSeries(initiative, promoteName.trim() || 'Enemy', Math.max(1, targets.length));
-              const anyVisible = groupTokens.some((t) => !t.hidden);
-              return (
-                <>
-                  <span className="bm-toolbar__div" />
-                  <span
-                    className="bm-toolbar__group-count"
-                    title="Shift+click a token to add or remove it, Shift+drag a box to add more, drag any of them to move them together, Esc to clear"
-                  >
-                    {groupTokens.length} selected
-                  </span>
-                  <button
-                    className={`bm-toolbar__icon-btn${groupPromoteAnchor ? ' bm-toolbar__icon-btn--active' : ''}`}
-                    title={targets.length ? `Add ${targets.length} to the combat board` : 'Every selected token is a party member or already on the combat board'}
-                    aria-label="Add group to combat board"
-                    disabled={targets.length === 0}
-                    onClick={(e) => {
-                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                      if (!groupPromoteAnchor) setPromoteName(sharedLabelBase(targets));
-                      setGroupPromoteAnchor((v) => (v ? null : { top: rect.bottom + 6, left: Math.max(8, Math.min(rect.left, window.innerWidth - 230)) }));
-                    }}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2.5 11.5L10.5 3.5M10.5 3.5V5.7M10.5 3.5H8.3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M11.5 11.5L3.5 3.5M3.5 3.5V5.7M3.5 3.5h2.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M4.2 9.8l-1.7 1.7M9.8 9.8l1.7 1.7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
-                  </button>
-                  {groupPromoteAnchor && targets.length > 0 && createPortal(
-                    <div
-                      className="bm-add-menu bm-promote-menu"
-                      style={{ position: 'fixed', top: groupPromoteAnchor.top, left: groupPromoteAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="bm-add-menu__section">
-                        <div className="bm-add-menu__heading">Add {targets.length} to Combat Board</div>
-                        <input
-                          className="bm-add-menu__input"
-                          placeholder="Enemy name…"
-                          aria-label="Group name"
-                          value={promoteName}
-                          autoFocus
-                          maxLength={30}
-                          onChange={(e) => setPromoteName(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') { handlePromoteTokens(targets); setGroupPromoteAnchor(null); } }}
-                        />
-                        <div className="bm-promote__nums">
-                          <label>
-                            <span>Init</span>
-                            <input type="number" className="bm-add-menu__ft-input" value={promoteInit} onChange={(e) => setPromoteInit(e.target.value)} />
-                          </label>
-                          <label>
-                            <span>HP</span>
-                            <input type="number" className="bm-add-menu__ft-input" placeholder="—" value={promoteHp} onChange={(e) => setPromoteHp(e.target.value)} />
-                          </label>
-                        </div>
-                        <div className="bm-promote__hint">
-                          {previewNames.length > 1
-                            ? <>join as {'“'}{previewNames[0]}{'”'}{'…'}{'“'}{previewNames[previewNames.length - 1]}{'”'}, same Init</>
-                            : <>joins as {'“'}{previewNames[0]}{'”'}</>}
-                          {skipped > 0 && <><br />{skipped} party or already on the board: left as they are</>}
-                        </div>
-                      </div>
-                      <button
-                        className="bm-add-menu__place-btn"
-                        onClick={() => { handlePromoteTokens(targets); setGroupPromoteAnchor(null); }}
-                      >
-                        {targets.length > 1 ? `Add ${targets.length} to Combat` : 'Add to Combat'}
-                      </button>
-                    </div>,
-                    document.body
-                  )}
-                  <button
-                    className={`bm-toolbar__icon-btn${!anyVisible ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--blue' : ''}`}
-                    title={anyVisible ? `Hide all ${groupTokens.length} from players` : `Reveal all ${groupTokens.length} to players`}
-                    aria-label={anyVisible ? 'Hide group' : 'Reveal group'}
-                    onClick={() => {
-                      const patches: Record<string, { hidden: boolean }> = {};
-                      for (const t of groupTokens) patches[t.id] = { hidden: anyVisible };
-                      updateTokens(patches);
-                    }}
-                  >
-                    {anyVisible ? (
-                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 7s2.2-3.8 5.5-3.8S12.5 7 12.5 7s-2.2 3.8-5.5 3.8S1.5 7 1.5 7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.2"/></svg>
-                    ) : (
-                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 7s2.2-3.8 5.5-3.8S12.5 7 12.5 7s-2.2 3.8-5.5 3.8S1.5 7 1.5 7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.2"/><path d="M2.5 11.5l9-9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
-                    )}
-                  </button>
-                  {groupDeleteArmed ? (
-                    <button
-                      className="bm-toolbar__text-btn bm-toolbar__text-btn--danger"
-                      onClick={() => { removeTokens(groupTokens.map((t) => t.id)); setGroupIds([]); setGroupDeleteArmed(false); }}
-                      onBlur={() => setGroupDeleteArmed(false)}
-                      autoFocus
-                    >
-                      Remove {groupTokens.length}?
-                    </button>
-                  ) : (
-                    <button
-                      className="bm-toolbar__icon-btn bm-toolbar__icon-btn--danger"
-                      title={`Remove all ${groupTokens.length} from the map`}
-                      aria-label="Remove group"
-                      onClick={() => setGroupDeleteArmed(true)}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 4h8M5.5 4V3a1 1 0 011-1h1a1 1 0 011 1v1M4.5 4l.5 7.5a1 1 0 001 .5h2a1 1 0 001-.5L10 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                    </button>
-                  )}
-                  <button className="bm-toolbar__icon-btn" title="Clear selection (Esc)" aria-label="Clear selection" onClick={() => setGroupIds([])}>
-                    <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
-                  </button>
-                </>
-              );
-            })()}
-
-            {(selectedTokenId || selectedTemplateId || selectedLightSourceId) && (
-              <>
-                <span className="bm-toolbar__div" />
-                {(() => {
-                  const selToken = selectedTokenId ? tokens.find((t) => t.id === selectedTokenId) : null;
-                  if (!selToken) return null;
-                  const promotable = !selToken.characterId && !selToken.initiativeEntryId;
-                  const batch = promotable ? promoteBatchFor(selToken) : [];
-                  const batchActive = promoteAll && batch.length > 1;
-                  const promoteTargets = batchActive ? batch : [selToken];
-                  const previewNames = npcNameSeries(initiative, promoteName.trim() || 'Enemy', promoteTargets.length);
-                  const labelBase = (selToken.label || '').replace(/\d+$/, '');
-                  const linkedCh = selToken.characterId ? characters.find((c) => c.id === selToken.characterId) : undefined;
-                  const inheritedDv = linkedCh?.darkvision || 0;
-                  return (
-                    <>
-                    {promotable && (
-                      <button
-                        className={`bm-toolbar__icon-btn${showPromoteMenu ? ' bm-toolbar__icon-btn--active' : ''}`}
-                        title="Add to combat board"
-                        onClick={(e) => {
-                          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                          setPromoteAnchor({ top: rect.bottom + 6, left: Math.max(8, Math.min(rect.left, window.innerWidth - 230)) });
-                          setPromoteAll(true);
-                          setShowPromoteMenu((v) => !v);
-                        }}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2.5 11.5L10.5 3.5M10.5 3.5V5.7M10.5 3.5H8.3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M11.5 11.5L3.5 3.5M3.5 3.5V5.7M3.5 3.5h2.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M4.2 9.8l-1.7 1.7M9.8 9.8l1.7 1.7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
-                      </button>
-                    )}
-                    {promotable && showPromoteMenu && promoteAnchor && createPortal(
-                      <div
-                        className="bm-add-menu bm-promote-menu"
-                        style={{ position: 'fixed', top: promoteAnchor.top, left: promoteAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="bm-add-menu__section">
-                          <div className="bm-add-menu__heading">Add to Combat Board</div>
-                          <input
-                            className="bm-add-menu__input"
-                            placeholder="Enemy name…"
-                            value={promoteName}
-                            autoFocus
-                            maxLength={30}
-                            onChange={(e) => setPromoteName(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') handlePromoteTokens(promoteTargets); }}
-                          />
-                          <div className="bm-promote__nums">
-                            <label>
-                              <span>Init</span>
-                              <input type="number" className="bm-add-menu__ft-input" value={promoteInit} onChange={(e) => setPromoteInit(e.target.value)} />
-                            </label>
-                            <label>
-                              <span>HP</span>
-                              <input type="number" className="bm-add-menu__ft-input" placeholder="—" value={promoteHp} onChange={(e) => setPromoteHp(e.target.value)} />
-                            </label>
-                          </div>
-                          {batch.length > 1 && (
-                            <label className="bm-promote__all" title="Create one combatant per matching token — same name (auto-numbered), Init, and HP for each">
-                              <input
-                                type="checkbox"
-                                checked={promoteAll}
-                                onChange={(e) => setPromoteAll(e.target.checked)}
-                              />
-                              <span>All {batch.length} {'“'}{labelBase || '?'}{'”'} tokens</span>
-                            </label>
-                          )}
-                          {(previewNames.length > 1 || previewNames[0] !== (promoteName.trim() || 'Enemy')) && (
-                            <div className="bm-promote__hint">
-                              {previewNames.length > 1
-                                ? <>join as {'“'}{previewNames[0]}{'”'}{'…'}{'“'}{previewNames[previewNames.length - 1]}{'”'}</>
-                                : <>joins as {'“'}{previewNames[0]}{'”'}</>}
-                            </div>
-                          )}
-                        </div>
-                        <button className="bm-add-menu__place-btn" onClick={() => handlePromoteTokens(promoteTargets)}>
-                          {promoteTargets.length > 1 ? `Add ${promoteTargets.length} to Combat` : 'Add to Combat'}
-                        </button>
-                      </div>,
-                      document.body
-                    )}
-                    {!selToken.characterId && creatureKinds.length > 0 && (
-                      <button
-                        className={`bm-toolbar__icon-btn${figureAnchor ? ' bm-toolbar__icon-btn--active' : ''}${selToken.kind ? ' bm-toolbar__icon-btn--gold' : ''}`}
-                        title={selToken.kind ? `3D figure: ${selToken.kind}` : 'Choose a 3D figure for players\u2019 eye view'}
-                        aria-label="3D figure"
-                        onClick={(e) => {
-                          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                          setFigureAnchor((v) => (v ? null : { top: rect.bottom + 6, left: Math.max(8, Math.min(rect.left, window.innerWidth - 240)) }));
-                        }}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5l5 2.7v5.6L7 12.5 2 9.8V4.2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><path d="M2 4.2l5 2.7 5-2.7M7 6.9v5.6" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/></svg>
-                      </button>
-                    )}
-                    {!selToken.characterId && figureAnchor && createPortal(
-                      <div
-                        className="bm-add-menu bm-figure-menu"
-                        style={{ position: 'fixed', top: figureAnchor.top, left: figureAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="bm-add-menu__section">
-                          <div className="bm-add-menu__heading">3D figure</div>
-                          <select
-                            className="bm-add-menu__input bm-figure-menu__kind"
-                            aria-label="Figure"
-                            value={selToken.kind ?? ''}
-                            onChange={(e) => updateToken(selToken.id, { kind: e.target.value || undefined })}
-                          >
-                            <option value="">Plain pillar</option>
-                            {selToken.kind && !creatureKinds.includes(selToken.kind) && (
-                              <option value={selToken.kind}>{selToken.kind} (not in this model)</option>
-                            )}
-                            {creatureKinds.map((k) => <option key={k} value={k}>{k}</option>)}
-                          </select>
-                        </div>
-                        <div className="bm-add-menu__section">
-                          <div className="bm-add-menu__heading">Faces {Math.round(selToken.facing ?? 0)}{'\u00b0'}</div>
-                          <div className="bm-figure-menu__compass">
-                            {COMPASS.map(([name, deg]) => deg < 0 ? <span key="mid" /> : (
-                              <button
-                                key={name}
-                                className={`bm-figure-menu__dir${Math.round(selToken.facing ?? 0) === deg ? ' bm-figure-menu__dir--on' : ''}`}
-                                onClick={() => updateToken(selToken.id, { facing: deg })}
-                              >{name}</button>
-                            ))}
-                          </div>
-                        </div>
-                        <div className="bm-add-menu__section">
-                          {([
-                            ['asleep', 'Asleep', 'Lies asleep and never turns'],
-                            ['alert', 'Alert', 'Turns to the nearest party member it can see, even out of combat'],
-                            ['pinned', 'Never turns', 'Keeps this facing, even in combat'],
-                          ] as const).map(([field, text, hint]) => (
-                            <label key={field} className="bm-promote__all" title={hint}>
-                              <input
-                                type="checkbox"
-                                checked={!!selToken[field]}
-                                onChange={(e) => updateToken(selToken.id, { [field]: e.target.checked || undefined })}
-                              />
-                              <span>{text}</span>
-                            </label>
-                          ))}
-                          <div className="bm-promote__hint">In combat, figures turn to the nearest party member they can see.</div>
-                        </div>
-                      </div>,
-                      document.body
-                    )}
-                    <button
-                      className={`bm-toolbar__icon-btn${selToken.hidden ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--blue' : ''}`}
-                      onClick={() => updateToken(selToken.id, { hidden: !selToken.hidden })}
-                      title={selToken.hidden ? 'Hidden from players — click to reveal' : 'Hide from players'}
-                    >
-                      {selToken.hidden ? (
-                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 7s2.2-3.8 5.5-3.8S12.5 7 12.5 7s-2.2 3.8-5.5 3.8S1.5 7 1.5 7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.2"/><path d="M2.5 11.5l9-9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
-                      ) : (
-                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 7s2.2-3.8 5.5-3.8S12.5 7 12.5 7s-2.2 3.8-5.5 3.8S1.5 7 1.5 7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.2"/></svg>
-                      )}
-                    </button>
-                    <div
-                      className="bm-toolbar__dv"
-                      title={
-                        selToken.darkvision != null
-                          ? `Darkvision override: ${selToken.darkvision} ft — clear to inherit`
-                          : `Darkvision: ${inheritedDv} ft${linkedCh ? ' (from character)' : ''} — set to override`
-                      }
-                    >
-                      <svg className="bm-toolbar__dv-icon" width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
-                        <path d="M7 1.3a5.7 5.7 0 105.7 5.7A4.5 4.5 0 017 1.3z" fill="currentColor" opacity="0.8"/>
-                      </svg>
-                      <input
-                        type="number"
-                        className="bm-toolbar__dv-input"
-                        min={0}
-                        step={5}
-                        placeholder={String(inheritedDv)}
-                        value={selToken.darkvision ?? ''}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          if (raw === '') { updateToken(selToken.id, { darkvision: undefined }); return; }
-                          const v = parseInt(raw, 10);
-                          if (!isNaN(v) && v >= 0) updateToken(selToken.id, { darkvision: v });
-                        }}
-                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                      />
-                    </div>
-                    <div
-                      className="bm-toolbar__dv bm-toolbar__elev"
-                      title={(selToken.elevation ?? 0) > 0
-                        ? `Height: ${selToken.elevation} ft above the floor — clear for the ground`
-                        : 'Height above the floor in feet (flying, levitating, up on a ledge)'}
-                    >
-                      <svg className="bm-toolbar__dv-icon" width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
-                        <path d="M7 12.5V2.5M3.2 6.2L7 2.4l3.8 3.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                      <input
-                        type="number"
-                        className="bm-toolbar__dv-input"
-                        aria-label="Height above the floor (ft)"
-                        min={0}
-                        step={5}
-                        placeholder="0"
-                        value={selToken.elevation ?? ''}
-                        onChange={(e) => {
-                          const v = parseInt(e.target.value, 10);
-                          updateToken(selToken.id, { elevation: !isNaN(v) && v > 0 ? v : undefined });
-                        }}
-                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                      />
-                    </div>
-                    </>
-                  );
-                })()}
-                <button
-                  className="bm-toolbar__icon-btn bm-toolbar__icon-btn--danger"
-                  onClick={() => {
-                    if (selectedLightSourceId) { removeLightSource(selectedLightSourceId); setSelectedLightSourceId(null); }
-                    else if (selectedTokenId) { removeToken(selectedTokenId); setSelectedTokenId(null); }
-                    else if (selectedTemplateId) { removeTemplate(selectedTemplateId); setSelectedTemplateId(null); }
-                  }}
-                  title="Remove selected"
-                >
-                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 4h8M5.5 4V3a1 1 0 011-1h1a1 1 0 011 1v1M4.5 4l.5 7.5a1 1 0 001 .5h2a1 1 0 001-.5L10 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                </button>
-              </>
-            )}
-
-            <span className="bm-toolbar__div" />
-
-            <button className="bm-toolbar__icon-btn bm-toolbar__icon-btn--danger" onClick={() => setShowClearConfirm(true)} title="Clear map">
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Clear map confirmation */}
       {showClearConfirm && (

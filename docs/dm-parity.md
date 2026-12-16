@@ -13,7 +13,7 @@ Check kinds:
 Mark an item done as `- [x]`, with the check that proves it after the arrow.
 
 ## Shell and navigation
-- [x] Layout switch: new layout (default) / legacy layout, remembered per browser [pw] → scripts/dm-shell.mjs
+- [x] Layout switch: new layout (default) / legacy layout, remembered per browser [pw] → scripts/dm-shell.mjs (passed until step 8; the legacy layout was then removed as planned, so the check now proves the DM screen is the only layout and an old "legacy" choice is ignored)
 - [x] Theme switch in the top bar: Clean / Classic, remembered per browser [pw] [shot] → scripts/dm-shell.mjs, tmp/screenshots/dm-shell-*-{clean,classic}.png
 - [x] Top bar shows the loaded scene name, round, whose turn it is [pw] → scripts/dm-shell.mjs
 - [x] Watcher count (players connected) shown to the DM [pw] → scripts/dm-shell.mjs
@@ -114,7 +114,7 @@ Mark an item done as `- [x]`, with the check that proves it after the arrow.
 - [x] Dice roller: skill check for a character with advantage / disadvantage [pw] → scripts/dm-tools.mjs
 
 ## Must keep passing
-- [ ] `npm run test`, `npx tsc -b`, `npm run lint` (no new errors), `npm run build` [unit]
-- [ ] scripts/eye-view-smoke.mjs, scripts/eye-view-creatures-smoke.mjs, scripts/token-groups-smoke.mjs (updated for the new layout where needed, same assertions) [pw]
-- [ ] Player view screenshots identical before/after (phone and desktop) [shot]
-- [ ] Projector view unchanged [shot]
+- [x] `npm run test`, `npx tsc -b`, `npm run lint` (no new errors), `npm run build` [unit] → scripts/dm-check-all.sh: build, test, tsc, lint PASS (lint 0 errors)
+- [x] scripts/eye-view-smoke.mjs, scripts/eye-view-creatures-smoke.mjs, scripts/token-groups-smoke.mjs (updated for the new layout where needed, same assertions) [pw] → all three print OK on the new layout (scripts/dm-check-all.sh)
+- [x] Player view screenshots identical before/after (phone and desktop) [shot] → npm run visual:compare: player-phone-*, player-desktop-* same 0.000%
+- [x] Projector view unchanged [shot] → npm run visual:compare: projector.png same 0.000%

@@ -11,7 +11,7 @@ import { useCombatUi, combatUi } from '../store/useCombatUi';
 import { useMapUi, setMapUi, mapCommands } from '../store/useMapUi';
 import { entryDisplayName } from '../components/combatShared';
 import { turnUnits, unitOf } from './combatGroups';
-import { setDmLayout, setDmTheme, useDmPrefs } from './prefs';
+import { setDmTheme, useDmPrefs } from './prefs';
 import { shell } from './shellState';
 import { Kbd } from './Kbd';
 
@@ -69,7 +69,7 @@ export function TopBar() {
 
       <span className="flex items-center gap-1.5 text-sm text-muted-foreground" data-dm="watchers" title={status === 'unavailable' ? 'No live session server' : 'Players watching the live view'}>
         <span className={cn('size-2 rounded-full', count > 0 ? 'bg-ok' : 'bg-muted-foreground/50')} />
-        {count} player{count === 1 ? '' : 's'} connected
+        {count} player{count === 1 ? '' : 's'}<span className="max-[1599px]:sr-only"> connected</span>
       </span>
 
       <Button
@@ -108,8 +108,6 @@ export function TopBar() {
           <DropdownMenuItem onSelect={() => shell.open('print')} disabled={characters.length === 0}>Print sheets…</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => shell.open('compendium')}>Spell compendium…</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setDmLayout('legacy')}>Switch to legacy layout</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 

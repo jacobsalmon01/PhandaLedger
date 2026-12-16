@@ -39,16 +39,16 @@ function MapToolbar() {
               mode === m.id ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
             )}
           >
-            <m.icon className="size-3.5" /> {m.label} <Kbd>{m.key}</Kbd>
+            <m.icon className="size-3.5 max-[1599px]:hidden" /> {m.label} <Kbd>{m.key}</Kbd>
           </button>
         ))}
       </div>
 
       <Button ref={addRef} variant={ui.showAddMenu ? 'secondary' : 'outline'} size="sm" disabled={noMap} onClick={() => ui.showAddMenu ? setMapUi({ showAddMenu: false }) : openMapMenu('add', addRef.current)} data-dm="add-token" title="Add token (T)">
-        <PersonStanding /> Add token <ChevronDown className="size-3" />
+        <PersonStanding className="max-[1599px]:hidden" /> Add token <ChevronDown className="size-3" />
       </Button>
       <Button ref={aoeRef} variant={ui.showAoeMenu ? 'secondary' : 'outline'} size="sm" disabled={noMap} onClick={() => ui.showAoeMenu ? setMapUi({ showAoeMenu: false }) : openMapMenu('aoe', aoeRef.current)} data-dm="add-aoe" title="Spell area (A)">
-        <Sparkles /> Spell area <ChevronDown className="size-3" />
+        <Sparkles className="max-[1599px]:hidden" /> Spell area <ChevronDown className="size-3" />
       </Button>
 
       <div className="flex-1" />
@@ -165,7 +165,7 @@ export function MapPane() {
     <main className="relative flex min-w-0 flex-1 flex-col" data-dm="centre">
       <MapToolbar />
       <div className="dm-legacy-host dm-map-host relative min-h-0 flex-1 bg-map" data-dm="map">
-        <BattleMap layout="dm" />
+        <BattleMap />
         <ModeLine />
         <ZoomControls />
       </div>

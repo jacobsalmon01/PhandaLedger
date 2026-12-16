@@ -7,7 +7,7 @@ import { getAppState } from '../store/useStore';
 import { getBattleMapState, updateBattleMapTokens } from '../store/useBattleMapStore';
 import { getMapUi, mapCommands, setMapUi } from '../store/useMapUi';
 import { MODES, openMapMenu, pickMode } from './mapActions';
-import { setDmLayout, setDmTheme } from './prefs';
+import { setDmTheme } from './prefs';
 import { shell } from './shellState';
 import { nextTurn } from './turns';
 
@@ -66,7 +66,6 @@ export function baseCommands(ctx: { addCharacter: () => void }): DmCommand[] {
     { id: 'compendium', label: 'Spell compendium…', group: 'Party', run: () => shell.open('compendium') },
     { id: 'clean', label: 'Look: Clean', group: 'Settings', run: () => setDmTheme('clean') },
     { id: 'classic', label: 'Look: Classic', group: 'Settings', run: () => setDmTheme('classic') },
-    { id: 'legacy', label: 'Switch to the legacy layout', group: 'Settings', run: () => setDmLayout('legacy') },
     { id: 'shortcuts', label: 'Keyboard shortcuts', group: 'Settings', keys: '?', run: () => shell.open('shortcuts') },
     { id: 'palette', label: 'Command palette', group: 'Settings', keys: 'Ctrl+K', run: () => shell.open('palette') },
   ];

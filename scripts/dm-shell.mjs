@@ -27,18 +27,16 @@ state.characters[0].hp.current = 5; // under a quarter: red bar
 await runCheck('dm-shell', async ({ page, browser, port }) => {
   const rows = page.locator('[data-dm="party-row"]');
 
-  // ── Layout switch, remembered per browser ──
-  assert.equal(await page.locator('[data-dm="shell"]').count(), 1, 'new layout is the default');
+  // ── The legacy layout is gone: the DM screen is the only layout, even for a
+  //    browser that had chosen "legacy" before (this run seeds that leftover value) ──
+  assert.equal(await page.evaluate(() => localStorage.getItem('phandaLedger_dmLayout')), 'legacy', 'leftover preference present');
+  assert.equal(await page.locator('[data-dm="shell"]').count(), 1, 'DM screen shown regardless');
+  assert.equal(await page.locator('.sidebar, .cb-launch, .bm-toolbar').count(), 0, 'no legacy sidebar, combat launcher or map toolbar');
   await page.locator('[data-dm="tools"]').click();
-  await page.getByRole('menuitem', { name: 'Switch to legacy layout' }).click();
-  await page.locator('.sidebar').waitFor();
+  assert.equal(await page.getByRole('menuitem', { name: /legacy/i }).count(), 0, 'no way back to the legacy layout');
+  await page.keyboard.press('Escape');
   await page.reload(); await page.waitForTimeout(500);
-  assert.equal(await page.locator('.sidebar').count(), 1, 'legacy layout remembered after reload');
-  await page.locator('.dm-tools__header').click();
-  await page.getByRole('button', { name: 'Use the new DM layout' }).click();
-  await page.locator('[data-dm="shell"]').waitFor();
-  await page.reload(); await page.waitForTimeout(500);
-  assert.equal(await page.locator('[data-dm="shell"]').count(), 1, 'new layout remembered after reload');
+  assert.equal(await page.locator('[data-dm="shell"]').count(), 1, 'still the DM screen after reload');
 
   // ── Theme switch, remembered ──
   await page.getByRole('group', { name: 'Look' }).getByRole('button', { name: 'Classic' }).click();
@@ -86,7 +84,7 @@ await runCheck('dm-shell', async ({ page, browser, port }) => {
   await page.locator('[data-dm="topbar"]').screenshot({ path: `${OUT}/dm-shell-topbar.png` });
 
   // ── Watcher count (a player connects from the LAN address) ──
-  assert.match(await page.locator('[data-dm="watchers"]').innerText(), /0 players connected/);
+  assert.match((await page.locator('[data-dm="watchers"]').textContent()).replace(/\s+/g, ' '), /0 players connected/);
   const player = await browser.newPage({ viewport: { width: 400, height: 800 } });
   await player.goto(`http://${lanIp()}:${port}/`);
   await player.waitForTimeout(1500);
@@ -165,4 +163,4 @@ await runCheck('dm-shell', async ({ page, browser, port }) => {
     await page.waitForTimeout(300);
     assert.equal((await appState(page)).characters.length, expect, `${button} leaves ${expect} characters`);
   }
-}, { state });
+}, { state, layoutPref: 'legacy' });

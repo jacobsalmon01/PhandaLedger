@@ -92,7 +92,8 @@ export async function loadGruddHaug(page, { reveal = /^(Orc [1-5]|Hruk)$/ } = {}
 }
 
 /**
- * Screenshot in both themes. Uses the top bar switch when it can be reached;
+ * Screenshot in both themes, and check each against the consistency guard
+ * (assertConsistent). Uses the top bar switch when it can be reached;
  * over a modal dialog it sets the theme on <body> directly (what the switch does).
  */
 export async function shotBoth(page, name) {
@@ -105,6 +106,7 @@ export async function shotBoth(page, name) {
     else await page.evaluate((t) => { document.body.dataset.dmTheme = t; }, theme);
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(OUT, `dm-${name}-${theme}.png`) });
+    if (!process.env.DM_SKIP_CONSISTENCY) await assertConsistent(page, `${name}, ${theme}`);
   }
   if (reachable) await group.getByRole('button', { name: original ?? 'clean' }).click();
   else await page.evaluate((t) => { document.body.dataset.dmTheme = t; }, original);
@@ -120,3 +122,36 @@ export async function centreOf(locator) {
 
 export const appState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('phandaLedger_state')));
 export const mapState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('phandaLedger_battleMap')));
+
+/**
+ * Consistency guard (docs/dm-design.md): fails when a visible element on the DM
+ * screen still uses a legacy stylesheet class, a monospace face (other than
+ * <kbd>), or, in Clean, a Classic face (Cinzel / Gentium). Map content shared
+ * with the players and projector (inside .bm-world) is exempt. `where` names
+ * the state in the failure message.
+ */
+export async function assertConsistent(page, where) {
+  const bad = await page.evaluate(() => {
+    const clean = document.body.dataset.dmTheme === 'clean';
+    const LEGACY = /^(lr-|bm-|sheet-|attr-|dice-|dr-|rest-|rs-|cb-|ie-|share-|print-|ps-|sc-|death-|conc-|crop-|cond-|spell-|slot-|weapon-|inv-|res-|char-|hp-|def-|skill-|id-|insp-|btn-|section-|compendium-|main$|card-|modal)/;
+    const out = [];
+    for (const el of document.querySelectorAll('body *')) {
+      if (out.length >= 12) break;
+      // Map content the players and projector see too: the map, tokens, turn banner, compass
+      if (el.matches('.main.bm, .bm-viewport') || el.closest('.bm-world, .bm-turn-banner, .bm-compass, .eye-view, svg, canvas, [data-dm-exempt]')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      const cls = [...el.classList].find((c) => LEGACY.test(c));
+      const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      const font = cs.fontFamily.toLowerCase();
+      const desc = `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : ''} "${(el.textContent || '').trim().slice(0, 30)}"`;
+      if (cls) out.push(`legacy class ${cls}: ${desc}`);
+      else if (ownText && el.tagName !== 'KBD' && /mono|courier|consolas/.test(font)) out.push(`monospace: ${desc}`);
+      else if (ownText && clean && /cinzel|gentium/.test(font)) out.push(`Classic face in Clean: ${desc}`);
+    }
+    return out;
+  });
+  assert.deepEqual(bad, [], `consistent DM styling (${where})`);
+}

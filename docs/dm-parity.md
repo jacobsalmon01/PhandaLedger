@@ -1,0 +1,120 @@
+# DM overhaul: feature parity checklist
+
+The new DM layout is done when every item below works in it and its check passes.
+This list is the definition of done: add items when you find more, never remove one.
+Out of scope: the player view, the projector view, `server/index.js`, saved-data formats,
+and a phone-sized DM screen.
+
+Check kinds:
+- **[pw]** an automated Playwright step in `scripts/dm-*.mjs`
+- **[unit]** a Vitest test
+- **[shot]** a screenshot in both themes, looked at (saved under `tmp/screenshots/dm-*`)
+
+Mark an item done as `- [x]`, with the check that proves it after the arrow.
+
+## Shell and navigation
+- [ ] Layout switch: new layout (default) / legacy layout, remembered per browser [pw]
+- [ ] Theme switch in the top bar: Clean / Classic, remembered per browser [pw] [shot]
+- [ ] Top bar shows the loaded scene name, round, whose turn it is [pw]
+- [ ] Watcher count (players connected) shown to the DM [pw]
+- [ ] Party strip: every character with name, class · race, HP (coloured by health), AC; dead and inspired markers [pw] [shot]
+- [ ] Select a character from the party strip opens their full sheet [pw]
+- [ ] Remove a character, with confirmation [pw]
+- [ ] Add a new adventurer [pw]
+- [ ] Switch between map and character sheet without losing map zoom/pan or selection [pw]
+- [ ] Keyboard shortcut overlay (?) lists every shortcut [pw] [shot]
+- [ ] Incoming share link (#share=) offers Add / Replace / Dismiss [pw]
+- [ ] Player banner / connection state unaffected for players (player view untouched) [pw]
+
+## Character sheet (all of it, restyled, same behaviour)
+- [ ] Header: portrait upload, crop/zoom modal, remove portrait [pw]
+- [ ] Header: name edit; level · race · class — subclass line [pw]
+- [ ] Header: conditions add/remove, round timers tick, exhaustion levels 1–6 [pw]
+- [ ] Header: inspiration grant/spend [pw]
+- [ ] Header: gold, AC, passive perception, speed, darkvision (editable), hit dice badges [pw]
+- [ ] Hit points: current / max / base / temp, quick −1 −5 −10 +1 +5 +10, amount + Heal / Dmg, Enter applies [pw]
+- [ ] Death saving throw modal at 0 HP: roll, add success/failure, DM override, reset, dismiss [pw]
+- [ ] Concentration check modal on damage while concentrating: roll CON save, keep, end spell, override [pw]
+- [ ] Dead overlay with Resurrect [pw]
+- [ ] Stats: ability scores, modifiers, saves with proficiency, Paladin Aura of Protection, 18 skills, proficiency/expertise [pw]
+- [ ] Combat: armour type, base AC, shield toggle, effective AC with fighting style [pw]
+- [ ] Weapons: add/edit/remove, dice, type, ability, magic bonus, proficient/finesse/versatile/two-handed/ranged, sneak attack, extra attack, GWF, two-weapon offhand [pw]
+- [ ] Spells: list, add/edit/remove, search, prepared/learned/available, prepare all / unprepare all, always prepared, from item, ritual, concentration, round counter and End, cantrip scaling, casting ability, attack bonus, save DC [pw]
+- [ ] Spell slots: 9 levels, spend/restore [pw]
+- [ ] Spell Compendium: search, class/school filters, keyboard navigation, add / add again [pw]
+- [ ] Character tab: identity (class, subclass, race, level, proficiency, background, fighting style) [pw]
+- [ ] Resources: add/remove, spend/restore, max, recharge short/long/manual, description [pw]
+- [ ] Inventory: add/remove items, quantity, value, description, effects (add/mul/set), equipped, send to another character, gold, total value [pw]
+- [ ] Sheet tabs keep their last tab per session (as today) [pw]
+
+## Combat board (always visible in the right panel)
+- [ ] Turn order sorted by initiative; active turn highlighted; round counter [pw]
+- [ ] Next turn / previous turn buttons; keys Space / → / ← (not while typing) and N [pw]
+- [ ] Click a row to make it the active turn [pw]
+- [ ] Edit initiative inline [pw]
+- [ ] PC rows read live character HP; NPC rows have their own HP [pw]
+- [ ] HP −1 / +1 (Shift: −5 / +5) for PCs and NPCs [pw]
+- [ ] Conditions per row: add/remove via picker, tick round timers [pw]
+- [ ] Concentration indicator on rows [pw]
+- [ ] Remove a combatant [pw]
+- [ ] Add party: all PCs, or one PC [pw]
+- [ ] Reinforcements: add enemies by name, init, count, max HP (auto-numbered) [pw]
+- [ ] Clear dead NPCs [pw]
+- [ ] End combat (keeps the roster) [pw]
+- [ ] Turn banner broadcast to projector/players unchanged (Enemy Turn hides NPC names) [pw]
+- [ ] Combat groups: tokens added together show as one group with a shared turn [pw] [shot]
+- [ ] Selecting a combat row selects its token on the map, and the reverse [pw]
+
+## Inspector (right panel, for the current selection)
+- [ ] Token: name, HP with amount + Damage / Heal (linked character or combat entry) [pw]
+- [ ] Token: conditions add/remove [pw]
+- [ ] Token: hidden from players toggle [pw]
+- [ ] Token: darkvision override (blank = inherit from character) [pw]
+- [ ] Token: height above the floor (ft), badge on the map [pw]
+- [ ] Token: 3D figure kind, facing (compass), asleep / alert / never turns [pw]
+- [ ] Token: add to combat board, with "all matching tokens" batch option [pw]
+- [ ] Token: remove from map (separated from the rest) [pw]
+- [ ] Group: count, add group to combat board (shared name/init/HP; skips party and already-added), reveal/hide all, remove all with confirm, clear [pw]
+- [ ] Template: shape, size, colour, rotate, remove [pw]
+- [ ] Light source: label, bright/dim radius, attach to token, remove [pw]
+
+## Map: tools and modes
+- [ ] Mode switcher with labels and keys: Select V, Measure M, Fog F, Walls W, Light L; current mode named under the map [pw] [shot]
+- [ ] Upload map image [pw]
+- [ ] Add token menu: party (linked), enemies from the roster (spawn size, hidden), custom (label, colour, size, count, hidden) [pw]
+- [ ] Spell area (AoE) menu: shape, size, colour, place [pw]
+- [ ] Measure: drag to measure in 5 ft squares [pw]
+- [ ] Fog: enable, brush size, drag to reveal, Shift to cover, reveal all, cover all [pw]
+- [ ] Walls: freehand and straight-line drawing, Enter / double-click to finish, Shift+click to erase [pw]
+- [ ] Lighting: enable, map default (bright/dim/dark), paint brush (bright/dim/dark/erase), wall mask, brush size [pw]
+- [ ] Lighting: radius outlines for DM / players, animated flames [pw]
+- [ ] Light sources: place (torch, lantern, candle, daylight…), drag, attach to token, delete [pw]
+- [ ] Scenes: list (tokens, foes, 3D, date), load with confirm, save as, overwrite, rename, delete [pw]
+- [ ] Scenes: export library, import library (with 3D) [pw]
+- [ ] Movement: free / limited to speed (battle mode), ghost move with confirm / cancel (Esc) [pw]
+- [ ] Zoom in/out/fit buttons, mouse wheel zoom (also when the map loads after mount), pinch [pw]
+- [ ] Projector view adjust [pw]
+- [ ] Grid settings: show grid, cell size, offset X/Y, colour [pw]
+- [ ] Clear map with confirmation (not next to everyday buttons) [pw]
+- [ ] Party import/export (JSON, incl. battle map) [pw]
+- [ ] Share via link: whole party / one character, copy [pw]
+- [ ] Print sheets modal: choose adventurers, Letter/A4, preview, download, open in tab [pw]
+
+## Map: direct manipulation
+- [ ] Drag a token to move it (snaps; half-size tokens snap to half cells) [pw]
+- [ ] Group select: Shift+click, Shift+drag box, group drag, Esc clears (scripts/token-groups-smoke.mjs) [pw]
+- [ ] Drag/rotate templates; drag light sources [pw]
+- [ ] Delete / Backspace removes the selected token, template or light [pw]
+- [ ] Tokens show HP bar (party), condition pips, height badge, dead state, light level; hidden ones dashed [shot]
+
+## Rests and dice
+- [ ] Short rest: who rests (selected / party), hit dice spending modal with CON, full HP [pw]
+- [ ] Long rest: 24 h cooldown, "rest began at", resets short rests used [pw]
+- [ ] Dice roller: free roll d4–d100, advantage / disadvantage, nat 20 / nat 1 [pw]
+- [ ] Dice roller: skill check for a character with advantage / disadvantage [pw]
+
+## Must keep passing
+- [ ] `npm run test`, `npx tsc -b`, `npm run lint` (no new errors), `npm run build` [unit]
+- [ ] scripts/eye-view-smoke.mjs, scripts/eye-view-creatures-smoke.mjs, scripts/token-groups-smoke.mjs (updated for the new layout where needed, same assertions) [pw]
+- [ ] Player view screenshots identical before/after (phone and desktop) [shot]
+- [ ] Projector view unchanged [shot]

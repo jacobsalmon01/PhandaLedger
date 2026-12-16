@@ -99,8 +99,8 @@ await runCheck('dm-inspector', async ({ page }) => {
 
   // ── Conditions on the combat entry ──
   await page.locator('[data-dm="inspector-cond-add"]').click();
-  await page.locator('.cond-pick-row__btn', { hasText: 'Prone' }).click();
-  await page.locator('.cond-picker__close').click();
+  await page.locator('[data-dm="cond-row"][data-name="Prone"] [data-dm="cond-toggle"]').click();
+  await page.locator('[data-dm="cond-done"]').click();
   assert.deepEqual((await appState(page)).initiative[0].conditions.map((c) => c.name), ['Prone']);
   await insp.getByTitle('Remove Prone').click();
   assert.deepEqual((await appState(page)).initiative[0].conditions ?? [], [], 'condition removed');
@@ -136,8 +136,8 @@ await runCheck('dm-inspector', async ({ page }) => {
   pc = (await appState(page)).characters.find((c) => c.id === ch0.id);
   assert.equal(pc.hp.current, Math.min(ch0.hp.max, Math.max(0, ch0.hp.current - Math.max(0, 3 - ch0.hp.temp)) + 3), 'heal reaches the sheet');
   await page.locator('[data-dm="inspector-cond-add"]').click();
-  await page.locator('.cond-pick-row__btn', { hasText: 'Poisoned' }).click();
-  await page.locator('.cond-picker__close').click();
+  await page.locator('[data-dm="cond-row"][data-name="Poisoned"] [data-dm="cond-toggle"]').click();
+  await page.locator('[data-dm="cond-done"]').click();
   pc = (await appState(page)).characters.find((c) => c.id === ch0.id);
   assert.ok(pc.conditions.some((c) => c.name === 'Poisoned'), 'condition on the character');
   assert.equal(await insp.getByRole('button', { name: 'Open character sheet' }).count(), 1);

@@ -159,7 +159,8 @@ export function DmApp() {
       }
       if (shell.get().dialog || isTyping(e.target)) return;
       // A modal (ours, a legacy one, or one of the sheet's) takes the keys; popovers and menus do not.
-      if (document.querySelector('.lr-modal-overlay, [data-slot="dialog-content"], .crop-overlay, .death-modal-overlay, .conc-modal-overlay, .sc-overlay')) return;
+      // A Radix dialog that closed on this Esc has already called preventDefault (it unmounts before we run).
+      if (e.defaultPrevented || document.querySelector('.lr-modal-overlay, [data-slot="dialog-content"], .sc-overlay')) return;
       if (e.key === 'Escape' && shell.get().sheetOpen) { shell.closeSheet(); return; }
       if (shell.get().sheetOpen) return;
       const run = keyCommand(e);

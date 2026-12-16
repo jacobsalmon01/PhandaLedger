@@ -135,9 +135,9 @@ await runCheck('dm-combat', async ({ page, browser, port }) => {
   // ── Conditions per row: add via picker, round timer ticks, remove ──
   await row('Goblin 1').hover();
   await row('Goblin 1').locator('[data-dm="row-cond-add"]').click();
-  await page.locator('.cond-pick-row', { hasText: 'Prone' }).locator('.cond-pick-row__btn').click();
-  await page.locator('.cond-pick-row', { hasText: 'Prone' }).locator('.cond-rounds-input').fill('2');
-  await page.locator('.cond-picker__close').click();
+  await page.locator('[data-dm="cond-row"][data-name="Prone"]').locator('[data-dm="cond-toggle"]').click();
+  await page.locator('[data-dm="cond-row"][data-name="Prone"]').locator('[data-dm="cond-rounds"]').fill('2');
+  await page.locator('[data-dm="cond-done"]').click();
   const conds = async () => (await appState(page)).initiative.find((e) => e.name === 'Goblin 1').conditions ?? [];
   assert.deepEqual((await conds()).map((c) => [c.name, c.rounds]), [['Prone', 2]]);
   await row('Goblin 1').locator('[data-dm="cond-chip"]').click();
@@ -146,13 +146,13 @@ await runCheck('dm-combat', async ({ page, browser, port }) => {
   assert.equal((await conds()).length, 0, 'condition ends at 0');
   await row(pcs[1]).hover();
   await row(pcs[1]).locator('[data-dm="row-cond-add"]').click();
-  await page.locator('.cond-pick-row', { hasText: 'Blinded' }).locator('.cond-pick-row__btn').click();
-  await page.locator('.cond-picker__close').click();
+  await page.locator('[data-dm="cond-row"][data-name="Blinded"]').locator('[data-dm="cond-toggle"]').click();
+  await page.locator('[data-dm="cond-done"]').click();
   assert.deepEqual((await appState(page)).characters.find((c) => c.name === pcs[1]).conditions.map((c) => c.name), ['Blinded'], 'PC conditions live on the character');
   await row(pcs[1]).hover();
   await row(pcs[1]).locator('[data-dm="row-cond-add"]').click();
-  await page.locator('.cond-pick-row', { hasText: 'Blinded' }).locator('.cond-pick-row__btn').click();
-  await page.locator('.cond-picker__close').click();
+  await page.locator('[data-dm="cond-row"][data-name="Blinded"]').locator('[data-dm="cond-toggle"]').click();
+  await page.locator('[data-dm="cond-done"]').click();
   assert.equal((await appState(page)).characters.find((c) => c.name === pcs[1]).conditions.length, 0, 'removed via the picker');
 
   // ── Selecting a row selects its token, and the reverse ──

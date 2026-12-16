@@ -28,7 +28,7 @@ function trapTab(e: React.KeyboardEvent<HTMLElement>) {
  * leave the map mode or clear the selection.
  */
 export const MapPanel = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof PopoverPrimitive.Content>>(function MapPanel(
-  { className, children, onEscapeKeyDown, onKeyDown, onInteractOutside, align = 'start', sideOffset = 6, ...rest }, ref,
+  { className, children, onEscapeKeyDown, onKeyDown, onInteractOutside, onCloseAutoFocus, align = 'start', sideOffset = 6, ...rest }, ref,
 ) {
   return (
     <PopoverPrimitive.Portal>
@@ -41,6 +41,11 @@ export const MapPanel = React.forwardRef<HTMLDivElement, React.ComponentProps<ty
         // Switching the Clean / Classic look leaves an open menu open
         onInteractOutside={(e) => { if ((e.target as Element | null)?.closest?.('[data-dm="look"]')) e.preventDefault(); onInteractOutside?.(e); }}
         onKeyDown={(e) => { trapTab(e); onKeyDown?.(e); }}
+        // Switching straight to another map panel (A while Add token is open): Radix hands focus
+        // back to this panel's button a tick after it closes, which the new panel would read as
+        // focus moving outside and close. Leave focus where the new panel put it.
+        onCloseAutoFocus={(e) => { if (document.querySelector('[data-map-panel]')) e.preventDefault(); onCloseAutoFocus?.(e); }}
+        data-map-panel=""
         className={cn(
           'z-50 flex max-h-(--radix-popover-content-available-height) w-[320px] flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-xl outline-none',
           'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',

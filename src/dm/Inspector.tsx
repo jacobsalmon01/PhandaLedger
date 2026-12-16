@@ -11,8 +11,8 @@ import type { Character, PreparedSpell } from '../types/character';
 import type { ConditionEntry } from '../types/conditions';
 import { getConditionDef } from '../types/conditions';
 import { promotableInGroup, sharedLabelBase } from '../utils/tokenGroups';
-import { ConditionPicker } from '../components/ConditionPicker';
-import { ConcentrationCheckModal } from '../components/ConcentrationCheckModal';
+import { ConditionPicker } from './sheet/ConditionPicker';
+import { ConcentrationCheckModal } from './sheet/ConcentrationCheckModal';
 import { selectCharacterSheet } from './sheetNav';
 import { useShell } from './shellState';
 import { hpTone } from './util';
@@ -104,11 +104,7 @@ function Conditions({ conditions, onChange }: { conditions: ConditionEntry[]; on
         <Plus className="size-3" /> Add
       </button>
       </div>
-      {open && (
-        <div className="dm-legacy-host absolute top-7 left-0 z-30">
-          <ConditionPicker conditions={conditions} onChange={onChange} onClose={() => setOpen(false)} />
-        </div>
-      )}
+      {open && <ConditionPicker conditions={conditions} onChange={onChange} onClose={() => setOpen(false)} />}
     </div>
   );
 }

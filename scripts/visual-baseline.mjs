@@ -61,15 +61,15 @@ try {
   await dm.waitForTimeout(800);
   await dm.locator('[data-dm="party-row"]').first().click();
   await dm.locator('[data-dm="sheet"]').waitFor();
-  await dm.locator('.sheet-tab', { hasText: 'Stats' }).click();
+  await dm.getByRole('tab', { name: 'Stats', exact: true }).click();
   await shot(dm, 'dm-sheet-stats');
   for (const tab of ['Combat', 'Spells', 'Character', 'Inventory']) {
-    await dm.locator('.sheet-tab', { hasText: tab }).click();
+    await dm.getByRole('tab', { name: tab, exact: true }).click();
     await shot(dm, `dm-sheet-${tab.toLowerCase()}`);
   }
-  await dm.locator('.sheet-tab', { hasText: 'Stats' }).click();
+  await dm.getByRole('tab', { name: 'Stats', exact: true }).click();
   await dm.locator('[data-dm="back-to-map"]').click();
-  for (const s of ['Rests', 'Dice']) await dm.getByRole('button', { name: s, exact: true }).click();
+  for (const s of ['rests', 'dice']) { const b = dm.locator(`[data-dm="panel-${s}"]`); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); }
   await shot(dm, 'dm-sidebar-tools');
   await shot(dm, 'dm-combat-board');
 

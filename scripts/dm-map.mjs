@@ -245,8 +245,16 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   assert.equal(await addMenu.count(), 0, 'menu closed');
 
   // ── Spell area menu: shape, size, colour, place ──
+  // Switching menus from the keyboard: A while Add token is open swaps to Spell area and it stays open
+  await page.keyboard.press('t');
+  await addMenu.waitFor();
   await page.keyboard.press('a');
   const aoe = page.locator('[data-dm="aoe-menu"]');
+  await aoe.waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await aoe.count(), 1, 'A from the Add token menu opens Spell area, which stays open');
+  assert.equal(await addMenu.count(), 0, 'Add token menu closed by the switch');
+  await page.keyboard.press('a');
   await aoe.waitFor();
   await aoe.getByTitle('Cone').click();
   await aoe.getByLabel('Size (ft)').fill('30');

@@ -2,7 +2,7 @@ import { Crosshair, Maximize, Minus, MonitorUp, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { BattleMap } from '../components/BattleMap';
-import { CharacterSheet } from '../components/CharacterSheet';
+import { CharacterSheet } from './sheet/CharacterSheet';
 import { useStore } from '../store/useStore';
 import { currentMode, mapCommands, useMapUi } from '../store/useMapUi';
 import { MODES, pickMode } from './mapActions';
@@ -105,7 +105,7 @@ function SheetOverlay() {
         <div className="flex-1" />
         <Button variant="ghost" size="icon-sm" aria-label="Close sheet" onClick={() => shell.closeSheet()}><X /></Button>
       </div>
-      <div className="dm-legacy-host dm-sheet-host min-h-0 flex-1 overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-hidden">
         <CharacterSheet tab={sheetTab} onTabChange={shell.setSheetTab} />
       </div>
     </div>
@@ -117,7 +117,7 @@ export function MapPane() {
   return (
     <main className="relative flex min-w-0 flex-1 flex-col" data-dm="centre">
       <MapToolbar />
-      <div className="dm-legacy-host dm-map-host relative min-h-0 flex-1 bg-map" data-dm="map">
+      <div className="dm-map-host relative min-h-0 flex-1 bg-map" data-dm="map">
         <BattleMap />
         <ProjectorBanner />
         <ModeLine />

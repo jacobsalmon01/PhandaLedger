@@ -153,11 +153,11 @@
 }
 
 /*
- * Reused legacy components inside the new DM screen (the character sheet,
- * map menus, dice, rests, modals). They are styled by legacy.css through its
- * custom properties, so re-pointing those properties at the DM tokens gives
- * them the current look without touching legacy.css. Scoped to .dm-root, so
- * the player view, projector and legacy layout never see these values.
+ * The map content the DM shares with the players and projector (tokens, spell
+ * areas, turn banner) is styled by legacy.css through its custom properties;
+ * re-pointing those at the DM tokens gives it the current look without
+ * touching legacy.css. Scoped to .dm-root, so the player view and projector
+ * never see these values.
  */
 .dm-root {
   --bg-deep: var(--background);
@@ -185,11 +185,6 @@
 }
 /* No paper-noise overlay over the DM screen. */
 body.dm-root::after { display: none; }
-
-/* Legacy controls that relied on the UA look for borders keep a visible edge. */
-.dm-root .dm-legacy-host :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea) {
-  border: 1px solid var(--input);
-}
 
 /* The battle map fills the centre column; the shell draws the frame. */
 .dm-root .dm-map-host > .main.bm {

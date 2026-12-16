@@ -97,17 +97,15 @@ function Compendium() {
     updateSelected((c) => ({ ...c, spells: [...c.spells, spellFromEntry(entry, alwaysPrepared)] }));
   }, [updateSelected]);
   return (
-    <div className="dm-legacy-host">
-      <SpellCompendium
+    <SpellCompendium
         onClose={() => shell.close()}
         {...(selected && {
           onAddSpell,
           characterName: selected.name || 'spell list',
           existingSpellNames: new Set(selected.spells.map((s) => s.name)),
           defaultClass: selected.class,
-        })}
-      />
-    </div>
+      })}
+    />
   );
 }
 
@@ -127,9 +125,9 @@ export function DmApp() {
         return;
       }
       if (shell.get().dialog || isTyping(e.target)) return;
-      // A modal (ours, a legacy one, or one of the sheet's) takes the keys; popovers and menus do not.
+      // An open dialog takes the keys; popovers and menus do not.
       // A Radix dialog that closed on this Esc has already called preventDefault (it unmounts before we run).
-      if (e.defaultPrevented || document.querySelector('.lr-modal-overlay, [data-slot="dialog-content"], .sc-overlay')) return;
+      if (e.defaultPrevented || document.querySelector('[data-slot="dialog-content"]')) return;
       if (e.key === 'Escape' && shell.get().sheetOpen) { shell.closeSheet(); return; }
       if (shell.get().sheetOpen) return;
       const run = keyCommand(e);

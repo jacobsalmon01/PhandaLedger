@@ -93,6 +93,43 @@ setting until every parity item passed, then was removed: `Sidebar`, `CombatBoar
 screen). The DM shots in `scripts/visual-baseline.mjs` now show the DM screen, so they differ
 from a baseline taken before the removal; the player and projector shots are identical.
 
+## Consistency pass
+
+After the layout was in place, every surface the DM opens was rebuilt on one kit
+(`src/dm/kit.tsx`) under the rules in `docs/dm-design.md`: map menus and panels
+(`src/dm/map/`), the character sheet and its dialogs (`src/dm/sheet/`), and the tools,
+rests, dice and shell dialogs (`src/dm/tools/`). The checks enforce it: every screenshot
+runs a guard that fails on a visible legacy class, monospace text, or Classic faces in Clean.
+
+What a DM will notice:
+
+- **Map**: Add token lists the party ("On map" once placed), enemies (one click to place)
+  and a custom token (label, count with numbering, colour, size, hidden). Spell area picks a
+  shape, size and colour. The scene panel renames in place and confirms overwrite and delete;
+  loading and clearing ask in a dialog. Grid settings, upload and clear sit in the **Map**
+  menu. Fog, walls and light options sit in a row under the toolbar; the light-source
+  presets, outlines and flames open from **Lights** (entering Light mode no longer opens that
+  panel by itself). The empty map offers Upload and Scenes. The move readout keeps its size
+  at any zoom, with Move and Cancel buttons. Adjusting the projector shows a banner with Done.
+- **Sheet**: a compact header (portrait, inline name, inspiration, conditions as chips, AC,
+  initiative, speed, passive Perception, darkvision, hit dice, gold); an HP card with quick
+  ±, amount and Damage / Heal; tabs with arrow-key movement. Stats: six ability cards with
+  saves, eighteen skills in three columns with proficiency / expertise marks, passive scores.
+  Combat: armour as a choice, an AC breakdown, weapons as rows with to-hit, damage and a
+  formula line. Spells: casting stats, prepared count against the limit, spells grouped by
+  level with slots spent or restored in each level's header, expandable details, a
+  Compendium button. Character: identity, fighting styles, resources with a Short / Long /
+  Manual recharge choice, and a Notes field (`character.notes` had no editor before).
+  Inventory: all five coins editable, items with quantity, value, equipped and effects.
+- **Dialogs**: death saves, concentration (the verdict now follows the total; a natural 1
+  that still made the DC said "lost" before), portrait crop, conditions (with descriptions),
+  compendium, short rest (a table that shows the HP each adventurer reaches), long rest,
+  print, party import / export (shows what a file holds before loading), share (shows the
+  link it copied) and incoming share.
+- **Party column**: Rests shows short rests left and when the next long rest is due; Dice
+  is a die grid with Normal / Adv / Dis, a large result with natural 20 / 1 marked, and the
+  last eight rolls. Both panels remember whether they are open.
+
 ## Bugs found and fixed along the way
 
 - Mouse-wheel zoom never worked when the map was uploaded after the screen opened (the listener
@@ -122,6 +159,6 @@ from a baseline taken before the removal; the player and projector shots are ide
   mockup's "click a row"); use the row's ▶ or a double-click. Clicking to select keeps the map
   and the board in step, which the DM uses far more often.
 - Pinch zoom is checked with synthetic touch events in Chromium, not on a real touch screen.
-- `src/styles/legacy.css` still contains rules for the old DM sidebar and toolbar. They no longer
-  match anything on the DM screen and are harmless; removing them is a separate clean-up that
+- `src/styles/legacy.css` still contains rules for the old DM sidebar, toolbar, sheet, menus and
+  dialogs. They no longer match anything on the DM screen and are harmless; removing them is a separate clean-up that
   needs its own visual check of the player and projector views.

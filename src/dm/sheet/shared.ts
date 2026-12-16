@@ -12,12 +12,11 @@ export interface SheetProps {
 export const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 /**
- * Inline number on the sheet: looks like text until hovered or focused. The
- * DM host (`.dm-legacy-host`) draws a border on every input, hence the `!`.
+ * Inline number on the sheet: looks like text until hovered or focused.
  */
 export const inlineNumber =
-  'h-8 w-full min-w-0 rounded-md border border-transparent! bg-transparent px-1 text-center tabular-nums text-foreground ' +
-  'hover:border-input! focus-visible:border-ring! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30';
+  'h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 text-center tabular-nums text-foreground ' +
+  'hover:border-input focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30';
 
 export type RollPhase = 'choose' | 'rolling' | 'landing' | 'result';
 

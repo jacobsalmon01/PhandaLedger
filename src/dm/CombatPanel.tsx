@@ -10,7 +10,7 @@ import { setMapUi, mapCommands, useMapUi } from '../store/useMapUi';
 import { npcNameSeries, type InitiativeEntry } from '../types/initiative';
 import { getConditionDef, type ConditionEntry } from '../types/conditions';
 import { calcEffectiveAC, type Character } from '../types/character';
-import { ConditionPicker } from '../components/ConditionPicker';
+import { ConditionPicker } from './sheet/ConditionPicker';
 import { NumericInput } from '../components/NumericInput';
 import { entryDisplayName, useTurnBannerBroadcast } from '../components/combatShared';
 import { uuid } from '../utils/uuid';
@@ -121,11 +121,7 @@ function Row({ entry, leaderId, ch, indent, active, selected, onSelect }: {
       </div>
       <div className="relative ml-[46px] flex flex-wrap items-center gap-1">
         {conditions.length > 0 && <span className="flex flex-wrap gap-1 pt-0.5"><CondChips conditions={conditions} onTick={(n) => setConds(tickCondition(conditions, n))} /></span>}
-        {picker && (
-          <div className="dm-legacy-host absolute top-5 left-0 z-30">
-            <ConditionPicker conditions={conditions} onChange={setConds} onClose={() => setPicker(false)} />
-          </div>
-        )}
+        {picker && <ConditionPicker conditions={conditions} onChange={setConds} onClose={() => setPicker(false)} />}
       </div>
     </div>
   );

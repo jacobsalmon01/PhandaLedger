@@ -11,6 +11,7 @@ import {
 import { triggerDownload } from '../utils/importExport';
 import { useStore } from '../store/useStore';
 import { useCombatUi } from '../store/useCombatUi';
+import { useMapUiField, setMapUi, setSceneName, resetMapUi, registerMapCommands, type MapMode } from '../store/useMapUi';
 import { isPlayerMode, isProjectorMode, broadcastProjectorViewport, onProjectorViewportReceived, onTurnBannerReceived, onScene3dInfo, type TurnBanner } from '../store/wsClient';
 import type { Scene3DInfo } from '../types/scene3d';
 
@@ -603,7 +604,7 @@ function SceneMenu({
     const name = newName.trim();
     if (!name || !hasMap || busy) return;
     setBusy(true);
-    await saveSceneAs(name, npcEntries);
+    if (await saveSceneAs(name, npcEntries)) setSceneName(name);
     setNewName('');
     refresh();
     setBusy(false);
@@ -675,7 +676,7 @@ function SceneMenu({
                           setArmed(null);
                           if (action === 'overwrite') {
                             const ok = await overwriteScene(s.id, npcEntries);
-                            if (ok) setSavedFlash(s.id);
+                            if (ok) { setSavedFlash(s.id); setSceneName(s.name); }
                           } else {
                             await deleteScene(s.id);
                           }
@@ -1199,7 +1200,7 @@ function LightingPanel({
 // Facing picker layout for a token's 3D figure (degrees; -1 = centre gap)
 const COMPASS: Array<[string, number]> = [['NW', 315], ['N', 0], ['NE', 45], ['W', 270], ['', -1], ['E', 90], ['SW', 225], ['S', 180], ['SE', 135]];
 
-export function BattleMap() {
+export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = {}) {
   const {
     mapImage, tokens, templates,
     gridCellSize, gridOffsetX, gridOffsetY, gridVisible, gridColor,
@@ -1229,7 +1230,7 @@ export function BattleMap() {
   // ── DM: which 3D figure a token shows in players' eye views ──
   const [creatureKinds, setCreatureKinds] = useState<string[]>(() => (isPlayerMode ? [] : currentCreatureKinds()));
   useEffect(() => (isPlayerMode ? undefined : onCurrentModelChange(() => setCreatureKinds(currentCreatureKinds()))), []);
-  const [figureAnchor, setFigureAnchor] = useState<{ top: number; left: number } | null>(null);
+  const [figureAnchor, setFigureAnchor] = useMapUiField('figureAnchor');
 
   // ── View state ──
   const [zoom, setZoom] = useState(1);
@@ -1242,47 +1243,47 @@ export function BattleMap() {
   const [dragTokenId, setDragTokenId] = useState<string | null>(null);
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
-  const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+  const [selectedTokenId, setSelectedTokenId] = useMapUiField('selectedTokenId');
   // Group selection (DM): two or more tokens picked with Shift+click or a
   // Shift+drag box. Moved together, added to the combat board together.
-  const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [groupIds, setGroupIds] = useMapUiField('groupIds');
   const [groupDrag, setGroupDrag] = useState<{ dx: number; dy: number } | null>(null);
   const [selectBox, setSelectBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const [groupPromoteAnchor, setGroupPromoteAnchor] = useState<{ top: number; left: number } | null>(null);
-  const [groupDeleteArmed, setGroupDeleteArmed] = useState(false);
+  const [groupPromoteAnchor, setGroupPromoteAnchor] = useMapUiField('groupPromoteAnchor');
+  const [groupDeleteArmed, setGroupDeleteArmed] = useMapUiField('groupDeleteArmed');
   const groupSet = useMemo(() => new Set(groupIds), [groupIds]);
   const groupTokens = useMemo(() => tokens.filter((t) => groupSet.has(t.id)), [tokens, groupSet]);
-  const [showAddMenu, setShowAddMenu] = useState(false);
-  const [measureMode, setMeasureMode] = useState(false);
+  const [showAddMenu, setShowAddMenu] = useMapUiField('showAddMenu');
+  const [measureMode, setMeasureMode] = useMapUiField('measureMode');
   const [measureStart, setMeasureStart] = useState<{ col: number; row: number } | null>(null);
   const [measureEnd, setMeasureEnd] = useState<{ col: number; row: number } | null>(null);
 
   // ── Template interaction state ──
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useMapUiField('selectedTemplateId');
   const [dragTemplateId, setDragTemplateId] = useState<string | null>(null);
   const [dragTemplateCell, setDragTemplateCell] = useState<{ col: number; row: number } | null>(null);
   const [rotationPreview, setRotationPreview] = useState<{ id: string; angle: number } | null>(null);
-  const [showAoeMenu, setShowAoeMenu] = useState(false);
+  const [showAoeMenu, setShowAoeMenu] = useMapUiField('showAoeMenu');
 
   // ── Fog of war state ──
-  const [fogMode, setFogMode] = useState(false);
-  const [fogBrushSize, setFogBrushSize] = useState(1);
+  const [fogMode, setFogMode] = useMapUiField('fogMode');
+  const [fogBrushSize, setFogBrushSize] = useMapUiField('fogBrushSize');
   const [fogBrushPreview, setFogBrushPreview] = useState<string[]>([]);
 
   // ── Lighting state ──
-  const [lightMode, setLightMode] = useState(false);
-  const [lightBrushSize, setLightBrushSize] = useState(1);
-  const [lightBrushType, setLightBrushType] = useState<'bright' | 'dim' | 'dark' | 'erase'>('bright');
+  const [lightMode, setLightMode] = useMapUiField('lightMode');
+  const [lightBrushSize, setLightBrushSize] = useMapUiField('lightBrushSize');
+  const [lightBrushType, setLightBrushType] = useMapUiField('lightBrushType');
   const [lightBrushPreview, setLightBrushPreview] = useState<string[]>([]);
-  const [lightMaskMode, setLightMaskMode] = useState(false);
-  const [showLightPanel, setShowLightPanel] = useState(false);
-  const [lightPanelAnchor, setLightPanelAnchor] = useState<{ top: number; left: number } | null>(null);
-  const [selectedLightSourceId, setSelectedLightSourceId] = useState<string | null>(null);
+  const [lightMaskMode, setLightMaskMode] = useMapUiField('lightMaskMode');
+  const [showLightPanel, setShowLightPanel] = useMapUiField('showLightPanel');
+  const [lightPanelAnchor, setLightPanelAnchor] = useMapUiField('lightPanelAnchor');
+  const [selectedLightSourceId, setSelectedLightSourceId] = useMapUiField('selectedLightSourceId');
   // Picking a template or light ends the group, like picking a single token does
   useEffect(() => {
     if (selectedTemplateId || selectedLightSourceId) setGroupIds([]);
-  }, [selectedTemplateId, selectedLightSourceId]);
-  useEffect(() => { setGroupDeleteArmed(false); }, [groupIds]);
+  }, [selectedTemplateId, selectedLightSourceId, setGroupIds]);
+  useEffect(() => { setGroupDeleteArmed(false); }, [groupIds, setGroupDeleteArmed]);
   const [dragLightSourceId, setDragLightSourceId] = useState<string | null>(null);
   const [dragLightPos, setDragLightPos] = useState({ x: 0, y: 0 });
   const lightCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -1290,7 +1291,7 @@ export function BattleMap() {
   const lightPanelWrapRef = useRef<HTMLDivElement>(null);
 
   // ── Battle mode (movement-limited dragging for PC tokens) ──
-  const [battleMode, setBattleMode] = useState(false);
+  const [battleMode, setBattleMode] = useMapUiField('battleMode');
   const [activePcMove, setActivePcMove] = useState<{
     tokenId: string;
     originCol: number;
@@ -1301,15 +1302,15 @@ export function BattleMap() {
   const moveCanvasRef = useRef<HTMLCanvasElement>(null);
 
   // ── Confirm clear ──
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useMapUiField('showClearConfirm');
 
   // ── Grid config panel ──
-  const [showGridPanel, setShowGridPanel] = useState(false);
+  const [showGridPanel, setShowGridPanel] = useMapUiField('showGridPanel');
   const gridPanelRef = useRef<HTMLDivElement>(null);
-  const [gridPanelAnchor, setGridPanelAnchor] = useState<{ top: number; left: number } | null>(null);
+  const [gridPanelAnchor, setGridPanelAnchor] = useMapUiField('gridPanelAnchor');
 
   // ── Projector control (DM side) ──
-  const [projectorControlMode, setProjectorControlMode] = useState(false);
+  const [projectorControlMode, setProjectorControlMode] = useMapUiField('projectorControlMode');
   const savedDmViewportRef = useRef<{ zoom: number; panX: number; panY: number } | null>(null);
   const lastProjectorViewportRef = useRef<ProjectorViewportFrame | null>(null);
   const lastProjectorEmitRef = useRef(0);
@@ -1323,19 +1324,19 @@ export function BattleMap() {
   const viewportRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const addMenuWrapRef = useRef<HTMLDivElement>(null);
-  const [tokenMenuAnchor, setTokenMenuAnchor] = useState<{ top: number; left: number } | null>(null);
+  const [tokenMenuAnchor, setTokenMenuAnchor] = useMapUiField('tokenMenuAnchor');
   const aoeMenuWrapRef = useRef<HTMLDivElement>(null);
-  const [aoeMenuAnchor, setAoeMenuAnchor] = useState<{ top: number; left: number } | null>(null);
+  const [aoeMenuAnchor, setAoeMenuAnchor] = useMapUiField('aoeMenuAnchor');
   const sceneMenuWrapRef = useRef<HTMLDivElement>(null);
-  const [sceneMenuAnchor, setSceneMenuAnchor] = useState<{ top: number; left: number } | null>(null);
-  const [showSceneMenu, setShowSceneMenu] = useState(false);
-  const [confirmLoadScene, setConfirmLoadScene] = useState<SceneSummary | null>(null);
+  const [sceneMenuAnchor, setSceneMenuAnchor] = useMapUiField('sceneMenuAnchor');
+  const [showSceneMenu, setShowSceneMenu] = useMapUiField('showSceneMenu');
+  const [confirmLoadScene, setConfirmLoadScene] = useMapUiField('confirmLoadScene');
   // Player-mode tap-to-inspect card (touch devices have no hover tooltips)
   const [inspectTokenId, setInspectTokenId] = useState<string | null>(null);
 
   // Vector wall drawing (freehand caves + straight walls, not tile-bound)
-  const [wallDrawMode, setWallDrawMode] = useState(false);
-  const [wallSubMode, setWallSubMode] = useState<'draw' | 'line'>('draw');
+  const [wallDrawMode, setWallDrawMode] = useMapUiField('wallDrawMode');
+  const [wallSubMode, setWallSubMode] = useMapUiField('wallSubMode');
   const [wallDraftPoints, setWallDraftPoints] = useState<Array<{ x: number; y: number }> | null>(null);
   const [wallCursor, setWallCursor] = useState<{ x: number; y: number } | null>(null);
   const wallStrokeRef = useRef(false);
@@ -1355,8 +1356,8 @@ export function BattleMap() {
   }, []);
 
   // Promote an unlinked token to the combat board (map-first flow)
-  const [showPromoteMenu, setShowPromoteMenu] = useState(false);
-  const [promoteAnchor, setPromoteAnchor] = useState<{ top: number; left: number } | null>(null);
+  const [showPromoteMenu, setShowPromoteMenu] = useMapUiField('showPromoteMenu');
+  const [promoteAnchor, setPromoteAnchor] = useMapUiField('promoteAnchor');
   const [promoteName, setPromoteName] = useState('');
   const [promoteInit, setPromoteInit] = useState('');
   const [promoteHp, setPromoteHp] = useState('');
@@ -3071,7 +3072,7 @@ export function BattleMap() {
   useEffect(() => {
     setFigureAnchor(null);
     setShowPromoteMenu(false);
-  }, [selectedTokenId]);
+  }, [selectedTokenId, setFigureAnchor, setShowPromoteMenu]);
 
   /** Sibling tokens a promote can batch over: unlinked, same color, same label prefix. */
   function promoteBatchFor(token: MapToken): MapToken[] {
@@ -3154,6 +3155,75 @@ export function BattleMap() {
     setPendingMove(null);
     setActivePcMove(null);
   }
+
+  // ── Shared map UI: commands other panels can call, and a reset on unmount ──
+
+  function allCellKeys(): string[] {
+    if (!imgSize.w || !imgSize.h) return [];
+    const cols = Math.ceil(imgSize.w / gridCellSize);
+    const rows = Math.ceil(imgSize.h / gridCellSize);
+    const all: string[] = [];
+    for (let c = 0; c < cols; c++)
+      for (let r = 0; r < rows; r++)
+        all.push(`${c},${r}`);
+    return all;
+  }
+
+  function setToolMode(mode: MapMode) {
+    // Same side effects as switching with the toolbar buttons.
+    setMeasureStart(null); setMeasureEnd(null);
+    setFogBrushPreview([]); setLightBrushPreview([]);
+    setWallDraftPoints(null); setWallCursor(null); wallStrokeRef.current = false;
+    setMeasureMode(mode === 'measure');
+    setFogMode(mode === 'fog');
+    setWallDrawMode(mode === 'walls');
+    setLightMode(mode === 'light');
+    setShowLightPanel(mode === 'light');
+  }
+
+  useEffect(() => {
+    if (isPlayerMode) return;
+    return registerMapCommands({
+      zoomBy,
+      fitToView,
+      uploadMap: () => fileInputRef.current?.click(),
+      toggleProjectorControl,
+      setMode: setToolMode,
+      revealAllFog: () => { const all = allCellKeys(); if (all.length) revealFog(all); },
+      coverAllFog: () => { const all = allCellKeys(); if (all.length) coverFog(all); },
+      cancelMove: handleCancelMove,
+      promoteBatchFor,
+      promoteTokens: (toks, name, init, hp) => {
+        const base = name.trim() || 'Enemy';
+        const names = npcNameSeries(initiative, base, toks.length);
+        const ini = parseInt(init, 10) || 0;
+        const h = parseInt(hp, 10) || 0;
+        toks.forEach((tok, i) => {
+          const id = uuid();
+          addInitiativeEntry({ id, name: names[i], initiative: ini, type: 'npc', ...(h > 0 ? { hp: h, maxHp: h } : {}) });
+          updateToken(tok.id, { initiativeEntryId: id, label: npcTokenLabel(names[i]) });
+        });
+      },
+      focusToken: (id) => {
+        const t = tokens.find((x) => x.id === id);
+        if (!t || !viewportRef.current) return;
+        const rect = viewportRef.current.getBoundingClientRect();
+        const wx = gridOffsetX + (t.col + t.size / 2) * gridCellSize;
+        const wy = gridOffsetY + (t.row + t.size / 2) * gridCellSize;
+        const sx = panXRef.current + wx * zoomRef.current;
+        const sy = panYRef.current + wy * zoomRef.current;
+        // Only pan when the token is off screen (or near the edge).
+        if (sx > 40 && sy > 40 && sx < rect.width - 40 && sy < rect.height - 40) return;
+        const nx = rect.width / 2 - wx * zoomRef.current;
+        const ny = rect.height / 2 - wy * zoomRef.current;
+        panXRef.current = nx; panYRef.current = ny;
+        setPanX(nx); setPanY(ny);
+      },
+    });
+  });
+  useEffect(() => { setMapUi({ zoom }); }, [zoom]);
+  useEffect(() => { setMapUi({ mapLoaded: !!mapImage }); }, [mapImage]);
+  useEffect(() => () => resetMapUi(), []);
 
   // ── Template add handler ──
 
@@ -3260,6 +3330,7 @@ export function BattleMap() {
   function handleClearMap() {
     setShowClearConfirm(false);
     clearMap();
+    setSceneName(null);
     setImgSize({ w: 0, h: 0 });
     setSelectedTokenId(null); setDragTokenId(null); setGroupIds([]);
     setSelectedTemplateId(null); setDragTemplateId(null);
@@ -3301,6 +3372,65 @@ export function BattleMap() {
     }
   }
 
+  // ── Lighting and grid panels (shared by both toolbars) ──
+
+  function lightPanelEl(anchor: { top: number; left: number }) {
+    return createPortal(
+                <LightingPanel
+                  tokens={tokens}
+                  lightingEnabled={lightingEnabled}
+                  ambientLightDefault={ambientLightDefault}
+                  lightBrushType={lightBrushType}
+                  lightBrushSize={lightBrushSize}
+                  lightMaskMode={lightMaskMode}
+                  onSetLightingEnabled={setLightingEnabled}
+                  onSetAmbientLightDefault={setAmbientLightDefault}
+                  onSetBrushType={(v) => { setLightBrushType(v); }}
+                  onSetBrushSize={setLightBrushSize}
+                  onSetMaskMode={setLightMaskMode}
+                  lightBordersDm={lightBordersDm}
+                  lightBordersPlayer={lightBordersPlayer}
+                  lightFlicker={lightFlicker}
+                  onSetLightBorders={setLightBorders}
+                  onAddLightSource={handleAddLightSource}
+                  style={{ position: 'fixed', top: anchor.top, left: anchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
+                />,
+                document.body);
+  }
+
+  function gridPanelEl(anchor: { top: number; left: number }) {
+    return createPortal(
+                <div className="bm-grid-panel" style={{ position: 'fixed', top: anchor.top, left: anchor.left, zIndex: 1100 }} onClick={(e) => e.stopPropagation()}>
+                  <div className="bm-grid-panel__row">
+                    <label className="bm-grid-panel__label">
+                      <input type="checkbox" checked={gridVisible} onChange={(e) => updateGridConfig({ gridVisible: e.target.checked })} />
+                      Show Grid
+                    </label>
+                    <label className="bm-toolbar__color-wrap" title="Grid colour">
+                      <input type="color" className="bm-grid-color" value={gridColor} onChange={(e) => updateGridConfig({ gridColor: e.target.value })} />
+                    </label>
+                  </div>
+                  <div className="bm-grid-panel__row">
+                    <span className="bm-grid-panel__label">Cell Size</span>
+                    <input type="range" className="bm-grid-slider" min={10} max={200} value={gridCellSize} onChange={(e) => updateGridConfig({ gridCellSize: Number(e.target.value) })} />
+                    <span className="bm-grid-panel__val">{gridCellSize}px</span>
+                  </div>
+                  <div className="bm-grid-panel__row">
+                    <span className="bm-grid-panel__label">Offset X</span>
+                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetX: gridOffsetX - 1 })}>{'\u2212'}</button>
+                    <span className="bm-grid-panel__val">{gridOffsetX}</span>
+                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetX: gridOffsetX + 1 })}>+</button>
+                  </div>
+                  <div className="bm-grid-panel__row">
+                    <span className="bm-grid-panel__label">Offset Y</span>
+                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetY: gridOffsetY - 1 })}>{'\u2212'}</button>
+                    <span className="bm-grid-panel__val">{gridOffsetY}</span>
+                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetY: gridOffsetY + 1 })}>+</button>
+                  </div>
+                </div>,
+                document.body);
+  }
+
   // ── Load-scene confirm modal (shared by empty and loaded states) ──
 
   const loadSceneConfirmModal = confirmLoadScene && (
@@ -3331,6 +3461,7 @@ export function BattleMap() {
               setSelectedTemplateId(null);
               setSelectedLightSourceId(null);
               const result = await loadScene(scene.id);
+              if (result) setSceneName(scene.name);
               // Swap the board's NPC roster to the scene's combatants so
               // token links resolve (pre-coupling scenes leave it alone)
               if (result?.npcInitiative) replaceNpcEntries(result.npcInitiative);
@@ -3394,8 +3525,45 @@ export function BattleMap() {
   return (
     <main className="main bm">
 
+      {/* New DM screen: its own toolbar and inspector drive these menus */}
+      {!isPlayerMode && layout === 'dm' && (
+        <>
+          <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUpload} hidden />
+          {showAddMenu && tokenMenuAnchor && createPortal(
+            <AddTokenMenu
+              characters={characters}
+              npcEntries={initiative.filter((e) => e.type === 'npc')}
+              tokens={tokens}
+              onAddPartyToken={handleAddPartyToken}
+              onAddNpcToken={handleAddNpcToken}
+              onAddCustomToken={handleAddCustomToken}
+              style={{ position: 'fixed', top: tokenMenuAnchor.top, left: tokenMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
+            />,
+            document.body
+          )}
+          {showAoeMenu && aoeMenuAnchor && createPortal(
+            <AddAoeMenu
+              onAdd={handleAddTemplate}
+              style={{ position: 'fixed', top: aoeMenuAnchor.top, left: aoeMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
+            />,
+            document.body
+          )}
+          {showLightPanel && lightPanelAnchor && lightPanelEl(lightPanelAnchor)}
+          {showSceneMenu && sceneMenuAnchor && createPortal(
+            <SceneMenu
+              hasMap={mapImage !== null}
+              npcEntries={initiative.filter((e) => e.type === 'npc')}
+              onLoadRequest={(s) => setConfirmLoadScene(s)}
+              style={{ position: 'fixed', top: sceneMenuAnchor.top, left: sceneMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
+            />,
+            document.body
+          )}
+          {showGridPanel && gridPanelAnchor && gridPanelEl(gridPanelAnchor)}
+        </>
+      )}
+
       {/* DM toolbar */}
-      {!isPlayerMode && (
+      {!isPlayerMode && layout !== 'dm' && (
         <div className="bm-toolbar">
           <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUpload} hidden />
 
@@ -3606,28 +3774,7 @@ export function BattleMap() {
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="6" r="4" stroke="currentColor" strokeWidth="1.5"/><path d="M6 10v2a2 2 0 004 0v-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><path d="M5 3L4 1.5M11 3l1-1.5M8 2V0.5M3 6H1.5M14.5 6H13" stroke="currentColor" strokeWidth="1" strokeLinecap="round" opacity="0.6"/></svg>
               </button>
-              {showLightPanel && lightPanelAnchor && createPortal(
-                <LightingPanel
-                  tokens={tokens}
-                  lightingEnabled={lightingEnabled}
-                  ambientLightDefault={ambientLightDefault}
-                  lightBrushType={lightBrushType}
-                  lightBrushSize={lightBrushSize}
-                  lightMaskMode={lightMaskMode}
-                  onSetLightingEnabled={setLightingEnabled}
-                  onSetAmbientLightDefault={setAmbientLightDefault}
-                  onSetBrushType={(v) => { setLightBrushType(v); }}
-                  onSetBrushSize={setLightBrushSize}
-                  onSetMaskMode={setLightMaskMode}
-                  lightBordersDm={lightBordersDm}
-                  lightBordersPlayer={lightBordersPlayer}
-                  lightFlicker={lightFlicker}
-                  onSetLightBorders={setLightBorders}
-                  onAddLightSource={handleAddLightSource}
-                  style={{ position: 'fixed', top: lightPanelAnchor.top, left: lightPanelAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                />,
-                document.body
-              )}
+              {showLightPanel && lightPanelAnchor && lightPanelEl(lightPanelAnchor)}
             </div>
 
             <div ref={sceneMenuWrapRef}>
@@ -3723,37 +3870,7 @@ export function BattleMap() {
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1 5.5h14M1 10.5h14M5.5 1v14M10.5 1v14" stroke="currentColor" strokeWidth="1.2" opacity="0.9"/></svg>
               </button>
-              {showGridPanel && gridPanelAnchor && createPortal(
-                <div className="bm-grid-panel" style={{ position: 'fixed', top: gridPanelAnchor.top, left: gridPanelAnchor.left, zIndex: 1100 }} onClick={(e) => e.stopPropagation()}>
-                  <div className="bm-grid-panel__row">
-                    <label className="bm-grid-panel__label">
-                      <input type="checkbox" checked={gridVisible} onChange={(e) => updateGridConfig({ gridVisible: e.target.checked })} />
-                      Show Grid
-                    </label>
-                    <label className="bm-toolbar__color-wrap" title="Grid colour">
-                      <input type="color" className="bm-grid-color" value={gridColor} onChange={(e) => updateGridConfig({ gridColor: e.target.value })} />
-                    </label>
-                  </div>
-                  <div className="bm-grid-panel__row">
-                    <span className="bm-grid-panel__label">Cell Size</span>
-                    <input type="range" className="bm-grid-slider" min={10} max={200} value={gridCellSize} onChange={(e) => updateGridConfig({ gridCellSize: Number(e.target.value) })} />
-                    <span className="bm-grid-panel__val">{gridCellSize}px</span>
-                  </div>
-                  <div className="bm-grid-panel__row">
-                    <span className="bm-grid-panel__label">Offset X</span>
-                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetX: gridOffsetX - 1 })}>{'\u2212'}</button>
-                    <span className="bm-grid-panel__val">{gridOffsetX}</span>
-                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetX: gridOffsetX + 1 })}>+</button>
-                  </div>
-                  <div className="bm-grid-panel__row">
-                    <span className="bm-grid-panel__label">Offset Y</span>
-                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetY: gridOffsetY - 1 })}>{'\u2212'}</button>
-                    <span className="bm-grid-panel__val">{gridOffsetY}</span>
-                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetY: gridOffsetY + 1 })}>+</button>
-                  </div>
-                </div>,
-                document.body
-              )}
+              {showGridPanel && gridPanelAnchor && gridPanelEl(gridPanelAnchor)}
             </div>
 
             {groupTokens.length >= 2 && (() => {

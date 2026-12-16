@@ -67,6 +67,7 @@ function InventoryRow({ item, isEditing, onToggleEdit, onUpdate, onRemove, other
 
   useEffect(() => {
     if (!isEditing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- mirror outside edits while not editing
       setNameDraft(item.name);
       setDescDraft(item.description);
     }

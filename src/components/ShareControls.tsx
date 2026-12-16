@@ -26,6 +26,7 @@ export function ShareControls() {
   // Pre-populate dropdown to the currently viewed character when the modal opens.
   useEffect(() => {
     if (phase === 'menu' && selectedId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- preselect when the menu opens
       setPickedCharId(selectedId);
     }
   }, [phase, selectedId]);

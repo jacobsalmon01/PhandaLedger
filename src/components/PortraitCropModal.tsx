@@ -76,6 +76,7 @@ export function PortraitCropModal({ src, initialCrop, onSave, onCancel }: Props)
           onPointerUp={onPointerUp}
           onPointerLeave={onPointerUp}
           onWheel={onWheel}
+          // eslint-disable-next-line react-hooks/refs -- cursor follows the drag ref; re-rendered by the drag's own state updates
           style={{ cursor: dragging.current ? 'grabbing' : 'grab' }}
         >
           <img

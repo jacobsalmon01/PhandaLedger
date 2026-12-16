@@ -19,7 +19,7 @@ interface AppState {
 // ── Persistent store with subscribe/getSnapshot for useSyncExternalStore ──
 
 let state: AppState = { characters: [], selectedId: null, initiative: [] };
-let listeners = new Set<() => void>();
+const listeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((l) => l());

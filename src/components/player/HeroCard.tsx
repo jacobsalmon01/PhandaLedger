@@ -45,6 +45,7 @@ export function HeroCard({ ch }: Props) {
       const diff = totalNow - totalBefore;
       if (diff !== 0) {
         const type = diff < 0 ? 'damage' : 'heal';
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- start the hit/heal animation when HP changes
         setOrbAnim(type);
         const key = ++deltaKeyRef.current;
         setFloatingNumbers((ns) => [...ns, { key, amount: Math.abs(diff), type }]);

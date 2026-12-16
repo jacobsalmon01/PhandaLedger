@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react';
 import { useStore } from '../store/useStore';
 import { useCombatUi, combatUi, advanceTurn } from '../store/useCombatUi';
 import { npcNameSeries, type InitiativeEntry } from '../types/initiative';
-import { broadcastTurnBanner, isPlayerMode } from '../store/wsClient';
 import type { Character } from '../types/character';
 import { getConditionDef } from '../types/conditions';
 import { ConditionPicker } from './ConditionPicker';
 import { NumericInput } from './NumericInput';
 import { uuid } from '../utils/uuid';
+import { useTurnBannerBroadcast } from './combatShared';
 
 function hpClassFor(pct: number): string {
   if (pct <= 0.25) return 'cb-hp--critical';
@@ -109,24 +109,7 @@ export function CombatBoard() {
     return () => window.removeEventListener('keydown', onKey);
   }, [boardOpen, sortedIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Broadcast the turn banner to the projector whenever the active turn moves.
-  // Runs even while the board overlay is closed (hooks precede the early
-  // return), so ending combat clears the table display too.
-  useEffect(() => {
-    if (isPlayerMode) return;
-    // NPC names are DM-only lore — the table just sees "Enemy Turn" so the
-    // banner can't leak what the DM called the creature.
-    broadcastTurnBanner(current
-      ? {
-          round,
-          nowName: current.type === 'npc' ? 'Enemy Turn' : displayName(current),
-          nextName: next && next.id !== current.id
-            ? (next.type === 'npc' ? 'Enemy' : displayName(next))
-            : null,
-        }
-      : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, round, initiative, characters]);
+  useTurnBannerBroadcast();
 
   if (!boardOpen) return null;
 

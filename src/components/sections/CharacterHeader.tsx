@@ -14,7 +14,7 @@ interface Props {
 export function CharacterHeader({ ch, updateSelected }: Props) {
   const [showCropModal, setShowCropModal] = useState(false);
   const [showCondPicker, setShowCondPicker] = useState(false);
-  const cropPortraitSrc = useRef<string>('');
+  const [cropPortraitSrc, setCropPortraitSrc] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function handleConditionsChange(next: ConditionEntry[]) {
@@ -54,7 +54,7 @@ export function CharacterHeader({ ch, updateSelected }: Props) {
         ctx.drawImage(img, 0, 0, w, h);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
         updateSelected((c) => ({ ...c, portrait: dataUrl, portraitCrop: { scale: 1, offsetX: 0, offsetY: 0 } }));
-        cropPortraitSrc.current = dataUrl;
+        setCropPortraitSrc(dataUrl);
         setShowCropModal(true);
       };
       img.src = reader.result as string;
@@ -68,7 +68,7 @@ export function CharacterHeader({ ch, updateSelected }: Props) {
   }
 
   function openCropModal() {
-    cropPortraitSrc.current = ch.portrait;
+    setCropPortraitSrc(ch.portrait);
     setShowCropModal(true);
   }
 
@@ -79,9 +79,9 @@ export function CharacterHeader({ ch, updateSelected }: Props) {
 
   return (
     <>
-      {showCropModal && cropPortraitSrc.current && (
+      {showCropModal && cropPortraitSrc && (
         <PortraitCropModal
-          src={cropPortraitSrc.current}
+          src={cropPortraitSrc}
           initialCrop={ch.portraitCrop}
           onSave={saveCrop}
           onCancel={() => setShowCropModal(false)}

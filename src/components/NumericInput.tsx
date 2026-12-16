@@ -18,6 +18,7 @@ export const NumericInput = forwardRef<HTMLInputElement, NumericInputProps>(
     // Sync from external value changes only when not focused
     useEffect(() => {
       if (!isFocused.current) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- mirroring the outside value is this effect's job
         setDraft(String(value));
       }
     }, [value]);

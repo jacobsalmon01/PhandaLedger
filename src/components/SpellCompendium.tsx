@@ -72,6 +72,7 @@ export function SpellCompendium({
   }, [search, levelFilter, classFilter, schoolFilter]);
 
   // Reset focused index when results change
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the keyboard cursor on a new result list
   useEffect(() => { setFocusedIndex(-1); }, [results]);
 
   // Count per level for pill badges (ignores levelFilter so you can see counts at each level)

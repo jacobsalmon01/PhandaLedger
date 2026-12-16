@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, lazy, Suspense } from 'react';
+import { tokensInBox, toggleId, unionIds, groupShift, promotableInGroup, sharedLabelBase } from '../utils/tokenGroups';
 import { createPortal } from 'react-dom';
 import {
   useBattleMapStore,
@@ -1205,7 +1206,7 @@ export function BattleMap() {
     fogEnabled, fogRevealed, pendingMove,
     lightingEnabled, ambientLightDefault, ambientLightCells, lightSources, lightMaskCells,
     imgScale,
-    setMapImage, addToken, updateToken, moveToken, removeToken,
+    setMapImage, addToken, updateToken, moveToken, removeToken, updateTokens, removeTokens,
     addTemplate, updateTemplate, removeTemplate,
     updateGridConfig, clearMap,
     setFogEnabled, revealFog, coverFog, setPendingMove,
@@ -1242,6 +1243,15 @@ export function BattleMap() {
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+  // Group selection (DM): two or more tokens picked with Shift+click or a
+  // Shift+drag box. Moved together, added to the combat board together.
+  const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [groupDrag, setGroupDrag] = useState<{ dx: number; dy: number } | null>(null);
+  const [selectBox, setSelectBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [groupPromoteAnchor, setGroupPromoteAnchor] = useState<{ top: number; left: number } | null>(null);
+  const [groupDeleteArmed, setGroupDeleteArmed] = useState(false);
+  const groupSet = useMemo(() => new Set(groupIds), [groupIds]);
+  const groupTokens = useMemo(() => tokens.filter((t) => groupSet.has(t.id)), [tokens, groupSet]);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [measureMode, setMeasureMode] = useState(false);
   const [measureStart, setMeasureStart] = useState<{ col: number; row: number } | null>(null);
@@ -1268,6 +1278,11 @@ export function BattleMap() {
   const [showLightPanel, setShowLightPanel] = useState(false);
   const [lightPanelAnchor, setLightPanelAnchor] = useState<{ top: number; left: number } | null>(null);
   const [selectedLightSourceId, setSelectedLightSourceId] = useState<string | null>(null);
+  // Picking a template or light ends the group, like picking a single token does
+  useEffect(() => {
+    if (selectedTemplateId || selectedLightSourceId) setGroupIds([]);
+  }, [selectedTemplateId, selectedLightSourceId]);
+  useEffect(() => { setGroupDeleteArmed(false); }, [groupIds]);
   const [dragLightSourceId, setDragLightSourceId] = useState<string | null>(null);
   const [dragLightPos, setDragLightPos] = useState({ x: 0, y: 0 });
   const lightCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -1360,7 +1375,7 @@ export function BattleMap() {
 
   // ── Interaction ref ──
   const interactionRef = useRef<{
-    type: 'none' | 'drag' | 'pan' | 'measure' | 'pinch' | 'template-drag' | 'template-rotate' | 'fog' | 'ghost-drag' | 'light-paint' | 'light-mask' | 'light-drag';
+    type: 'none' | 'drag' | 'pan' | 'measure' | 'pinch' | 'template-drag' | 'template-rotate' | 'fog' | 'ghost-drag' | 'light-paint' | 'light-mask' | 'light-drag' | 'group-drag' | 'select-box';
     tokenId: string | null;
     templateId: string | null;
     fogStrokeAction: 'reveal' | 'cover';
@@ -2416,6 +2431,38 @@ export function BattleMap() {
       return;
     }
 
+    // Shift+click: add this token to the group, or take it out
+    if (e.shiftKey) {
+      const current = groupTokens.length >= 2 ? groupIds : selectedTokenId ? [selectedTokenId] : [];
+      applySelection(toggleId(current, token.id));
+      return;
+    }
+
+    // Pressing a token in the group drags the whole group
+    if (groupTokens.length >= 2 && groupSet.has(token.id)) {
+      if (activePcMove) handleCancelMove();
+      const pos = tokenWorldPos(token);
+      interactionRef.current = {
+        ...interactionRef.current,
+        type: 'group-drag',
+        tokenId: token.id,
+        templateId: null,
+        startPointerX: e.clientX,
+        startPointerY: e.clientY,
+        startTokenX: pos.x,
+        startTokenY: pos.y,
+        currentDragX: pos.x,
+        currentDragY: pos.y,
+      };
+      setGroupDrag({ dx: 0, dy: 0 });
+      setShowAddMenu(false);
+      setShowAoeMenu(false);
+      setShowSceneMenu(false);
+      viewportRef.current?.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (groupIds.length) setGroupIds([]);
+
     // Cancel active move if clicking a different token
     if (activePcMove && token.id !== activePcMove.tokenId) {
       handleCancelMove();
@@ -2650,6 +2697,17 @@ export function BattleMap() {
       return;
     }
 
+    // Shift+drag on empty map: draw a box to select tokens
+    if (e.shiftKey && !isPlayerMode) {
+      const w = screenToWorld(e.clientX, e.clientY);
+      interactionRef.current = { ...interactionRef.current, type: 'select-box', tokenId: null, templateId: null };
+      setSelectBox({ x0: w.x, y0: w.y, x1: w.x, y1: w.y });
+      setShowAddMenu(false);
+      setShowAoeMenu(false);
+      setShowSceneMenu(false);
+      return;
+    }
+
     interactionRef.current = {
       ...interactionRef.current,
       type: 'pan',
@@ -2663,6 +2721,7 @@ export function BattleMap() {
 
     setIsPanning(true);
     setSelectedTokenId(null);
+    setGroupIds([]);
     setSelectedTemplateId(null);
     setShowAddMenu(false);
     setShowAoeMenu(false);
@@ -2772,6 +2831,17 @@ export function BattleMap() {
         setPendingMove({ ...pendingMove, destCol, destRow });
       }
 
+    } else if (ix.type === 'group-drag') {
+      const dx = (e.clientX - ix.startPointerX) / zoomRef.current;
+      const dy = (e.clientY - ix.startPointerY) / zoomRef.current;
+      ix.currentDragX = ix.startTokenX + dx;
+      ix.currentDragY = ix.startTokenY + dy;
+      setGroupDrag({ dx, dy });
+
+    } else if (ix.type === 'select-box') {
+      const w = screenToWorld(e.clientX, e.clientY);
+      setSelectBox((b) => (b ? { ...b, x1: w.x, y1: w.y } : b));
+
     } else if (ix.type === 'template-drag') {
       const dx = (e.clientX - ix.startPointerX) / zoomRef.current;
       const dy = (e.clientY - ix.startPointerY) / zoomRef.current;
@@ -2863,7 +2933,30 @@ export function BattleMap() {
       return;
     }
 
-    if (ix.type === 'ghost-drag') {
+    if (ix.type === 'group-drag' && ix.tokenId) {
+      const leader = tokens.find((t) => t.id === ix.tokenId);
+      const moved = Math.hypot(e.clientX - ix.startPointerX, e.clientY - ix.startPointerY) > 3;
+      if (leader && moved) {
+        const { dCol, dRow } = groupShift(leader, ix.currentDragX, ix.currentDragY,
+          { offsetX: gridOffsetX, offsetY: gridOffsetY, cell: gridCellSize });
+        if (dCol !== 0 || dRow !== 0) {
+          const patches: Record<string, { col: number; row: number }> = {};
+          for (const t of groupTokens) patches[t.id] = { col: t.col + dCol, row: t.row + dRow };
+          updateTokens(patches);
+        }
+      } else if (leader && !moved) {
+        // A plain click on a group member narrows the selection to it
+        applySelection([leader.id]);
+      }
+      setGroupDrag(null);
+    } else if (ix.type === 'select-box') {
+      if (selectBox) {
+        const inside = tokensInBox(tokens, selectBox, { offsetX: gridOffsetX, offsetY: gridOffsetY, cell: gridCellSize });
+        const current = groupTokens.length >= 2 ? groupIds : selectedTokenId ? [selectedTokenId] : [];
+        applySelection(unionIds(current, inside.map((t) => t.id)));
+      }
+      setSelectBox(null);
+    } else if (ix.type === 'ghost-drag') {
       // Ghost drag finished — pendingMove.dest was already updated live during move
       setDragTokenId(null);
     } else if (ix.type === 'drag' && ix.tokenId) {
@@ -2940,7 +3033,25 @@ export function BattleMap() {
       setDragTemplateCell(null);
     }
     if (ix.type === 'template-rotate') setRotationPreview(null);
+    if (ix.type === 'group-drag') setGroupDrag(null);
+    if (ix.type === 'select-box') setSelectBox(null);
     ix.type = 'none'; ix.tokenId = null; ix.templateId = null;
+  }
+
+  /** Select these tokens: two or more make a group, one is an ordinary selection. */
+  function applySelection(ids: string[]) {
+    const live = ids.filter((id) => tokens.some((t) => t.id === id));
+    if (live.length >= 2) {
+      setGroupIds(live);
+      setSelectedTokenId(null);
+    } else {
+      setGroupIds([]);
+      setSelectedTokenId(live[0] ?? null);
+    }
+    setSelectedTemplateId(null);
+    setSelectedLightSourceId(null);
+    setGroupDeleteArmed(false);
+    setGroupPromoteAnchor(null);
   }
 
   // ── Token add handlers ──
@@ -3114,6 +3225,7 @@ export function BattleMap() {
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'Escape') {
         if (activePcMove) { handleCancelMove(); return; }
+        if (groupIds.length) { setGroupIds([]); return; }
         if (wallDrawMode) {
           if (wallDraftPoints) { setWallDraftPoints(null); wallStrokeRef.current = false; }
           else { setWallDrawMode(false); setWallCursor(null); }
@@ -3141,7 +3253,7 @@ export function BattleMap() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTokenId, selectedTemplateId, selectedLightSourceId, removeToken, removeTemplate, removeLightSource, activePcMove, fogMode, lightMode, wallDrawMode, wallDraftPoints]);
+  }, [selectedTokenId, selectedTemplateId, selectedLightSourceId, removeToken, removeTemplate, removeLightSource, activePcMove, fogMode, lightMode, wallDrawMode, wallDraftPoints, groupIds]);
 
   // ── Clear map ──
 
@@ -3149,7 +3261,7 @@ export function BattleMap() {
     setShowClearConfirm(false);
     clearMap();
     setImgSize({ w: 0, h: 0 });
-    setSelectedTokenId(null); setDragTokenId(null);
+    setSelectedTokenId(null); setDragTokenId(null); setGroupIds([]);
     setSelectedTemplateId(null); setDragTemplateId(null);
     setDragTemplateCell(null); setRotationPreview(null);
     setFogMode(false); setFogBrushPreview([]);
@@ -3643,6 +3755,119 @@ export function BattleMap() {
                 document.body
               )}
             </div>
+
+            {groupTokens.length >= 2 && (() => {
+              const targets = promotableInGroup(groupTokens);
+              const skipped = groupTokens.length - targets.length;
+              const previewNames = npcNameSeries(initiative, promoteName.trim() || 'Enemy', Math.max(1, targets.length));
+              const anyVisible = groupTokens.some((t) => !t.hidden);
+              return (
+                <>
+                  <span className="bm-toolbar__div" />
+                  <span
+                    className="bm-toolbar__group-count"
+                    title="Shift+click a token to add or remove it, Shift+drag a box to add more, drag any of them to move them together, Esc to clear"
+                  >
+                    {groupTokens.length} selected
+                  </span>
+                  <button
+                    className={`bm-toolbar__icon-btn${groupPromoteAnchor ? ' bm-toolbar__icon-btn--active' : ''}`}
+                    title={targets.length ? `Add ${targets.length} to the combat board` : 'Every selected token is a party member or already on the combat board'}
+                    aria-label="Add group to combat board"
+                    disabled={targets.length === 0}
+                    onClick={(e) => {
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      if (!groupPromoteAnchor) setPromoteName(sharedLabelBase(targets));
+                      setGroupPromoteAnchor((v) => (v ? null : { top: rect.bottom + 6, left: Math.max(8, Math.min(rect.left, window.innerWidth - 230)) }));
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2.5 11.5L10.5 3.5M10.5 3.5V5.7M10.5 3.5H8.3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M11.5 11.5L3.5 3.5M3.5 3.5V5.7M3.5 3.5h2.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M4.2 9.8l-1.7 1.7M9.8 9.8l1.7 1.7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
+                  </button>
+                  {groupPromoteAnchor && targets.length > 0 && createPortal(
+                    <div
+                      className="bm-add-menu bm-promote-menu"
+                      style={{ position: 'fixed', top: groupPromoteAnchor.top, left: groupPromoteAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="bm-add-menu__section">
+                        <div className="bm-add-menu__heading">Add {targets.length} to Combat Board</div>
+                        <input
+                          className="bm-add-menu__input"
+                          placeholder="Enemy name…"
+                          aria-label="Group name"
+                          value={promoteName}
+                          autoFocus
+                          maxLength={30}
+                          onChange={(e) => setPromoteName(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { handlePromoteTokens(targets); setGroupPromoteAnchor(null); } }}
+                        />
+                        <div className="bm-promote__nums">
+                          <label>
+                            <span>Init</span>
+                            <input type="number" className="bm-add-menu__ft-input" value={promoteInit} onChange={(e) => setPromoteInit(e.target.value)} />
+                          </label>
+                          <label>
+                            <span>HP</span>
+                            <input type="number" className="bm-add-menu__ft-input" placeholder="—" value={promoteHp} onChange={(e) => setPromoteHp(e.target.value)} />
+                          </label>
+                        </div>
+                        <div className="bm-promote__hint">
+                          {previewNames.length > 1
+                            ? <>join as {'“'}{previewNames[0]}{'”'}{'…'}{'“'}{previewNames[previewNames.length - 1]}{'”'}, same Init</>
+                            : <>joins as {'“'}{previewNames[0]}{'”'}</>}
+                          {skipped > 0 && <><br />{skipped} party or already on the board: left as they are</>}
+                        </div>
+                      </div>
+                      <button
+                        className="bm-add-menu__place-btn"
+                        onClick={() => { handlePromoteTokens(targets); setGroupPromoteAnchor(null); }}
+                      >
+                        {targets.length > 1 ? `Add ${targets.length} to Combat` : 'Add to Combat'}
+                      </button>
+                    </div>,
+                    document.body
+                  )}
+                  <button
+                    className={`bm-toolbar__icon-btn${!anyVisible ? ' bm-toolbar__icon-btn--active bm-toolbar__icon-btn--blue' : ''}`}
+                    title={anyVisible ? `Hide all ${groupTokens.length} from players` : `Reveal all ${groupTokens.length} to players`}
+                    aria-label={anyVisible ? 'Hide group' : 'Reveal group'}
+                    onClick={() => {
+                      const patches: Record<string, { hidden: boolean }> = {};
+                      for (const t of groupTokens) patches[t.id] = { hidden: anyVisible };
+                      updateTokens(patches);
+                    }}
+                  >
+                    {anyVisible ? (
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 7s2.2-3.8 5.5-3.8S12.5 7 12.5 7s-2.2 3.8-5.5 3.8S1.5 7 1.5 7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.2"/></svg>
+                    ) : (
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 7s2.2-3.8 5.5-3.8S12.5 7 12.5 7s-2.2 3.8-5.5 3.8S1.5 7 1.5 7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.2"/><path d="M2.5 11.5l9-9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
+                    )}
+                  </button>
+                  {groupDeleteArmed ? (
+                    <button
+                      className="bm-toolbar__text-btn bm-toolbar__text-btn--danger"
+                      onClick={() => { removeTokens(groupTokens.map((t) => t.id)); setGroupIds([]); setGroupDeleteArmed(false); }}
+                      onBlur={() => setGroupDeleteArmed(false)}
+                      autoFocus
+                    >
+                      Remove {groupTokens.length}?
+                    </button>
+                  ) : (
+                    <button
+                      className="bm-toolbar__icon-btn bm-toolbar__icon-btn--danger"
+                      title={`Remove all ${groupTokens.length} from the map`}
+                      aria-label="Remove group"
+                      onClick={() => setGroupDeleteArmed(true)}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 4h8M5.5 4V3a1 1 0 011-1h1a1 1 0 011 1v1M4.5 4l.5 7.5a1 1 0 001 .5h2a1 1 0 001-.5L10 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                    </button>
+                  )}
+                  <button className="bm-toolbar__icon-btn" title="Clear selection (Esc)" aria-label="Clear selection" onClick={() => setGroupIds([])}>
+                    <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+                  </button>
+                </>
+              );
+            })()}
 
             {(selectedTokenId || selectedTemplateId || selectedLightSourceId) && (
               <>
@@ -4172,9 +4397,13 @@ export function BattleMap() {
           })}
 
           {tokens.map((token) => {
-            const isDragging = dragTokenId === token.id;
-            const isSelected = selectedTokenId === token.id;
-            const pos = isDragging ? dragPos : tokenWorldPos(token);
+            const inGroup = groupTokens.length >= 2 && groupSet.has(token.id);
+            const isDragging = dragTokenId === token.id || (inGroup && !!groupDrag);
+            const isSelected = selectedTokenId === token.id || inGroup;
+            const basePos = tokenWorldPos(token);
+            const pos = dragTokenId === token.id ? dragPos
+              : inGroup && groupDrag ? { x: basePos.x + groupDrag.dx, y: basePos.y + groupDrag.dy }
+              : basePos;
             const size = token.size * gridCellSize;
             // Compute font from original (unscaled) cell size, then scale to match world coords.
             // Shrink for multi-character labels (e.g. "O1", "Da") so 2–3 chars fit the circle
@@ -4260,6 +4489,7 @@ export function BattleMap() {
                   'bm-token',
                   isDragging && 'bm-token--dragging',
                   isSelected && 'bm-token--selected',
+                  inGroup && 'bm-token--grouped',
                   token.hidden && 'bm-token--hidden',
                   isDead && 'bm-token--dead',
                   litLevel && `bm-token--light-${litLevel}`,
@@ -4285,6 +4515,20 @@ export function BattleMap() {
               </div>
             );
           })}
+
+          {/* Shift+drag selection box */}
+          {selectBox && (
+            <div
+              className="bm-select-box"
+              style={{
+                left: Math.min(selectBox.x0, selectBox.x1),
+                top: Math.min(selectBox.y0, selectBox.y1),
+                width: Math.abs(selectBox.x1 - selectBox.x0),
+                height: Math.abs(selectBox.y1 - selectBox.y0),
+                borderWidth: 1.5 / zoom,
+              }}
+            />
+          )}
 
           {/* Player tap-to-inspect card */}
           {isPlayerMode && !isProjectorMode && inspectTokenId && (() => {

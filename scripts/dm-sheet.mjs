@@ -100,7 +100,7 @@ await runCheck('dm-sheet', async ({ page }) => {
   // Sheet modals are not dialogs shotBoth knows (and a click on the top bar closes the condition
   // picker); over them, set the theme on <body> directly.
   async function shot(name) {
-    if (!(await page.locator('.crop-overlay, .death-modal-overlay, .conc-modal-overlay, .sc-overlay, .cond-picker').count())) return shotBoth(page, `sheet-${name}`);
+    if (!(await page.locator('.crop-overlay, .death-modal-overlay, .conc-modal-overlay, .cond-picker').count())) return shotBoth(page, `sheet-${name}`);
     const original = await page.evaluate(() => document.body.dataset.dmTheme);
     for (const theme of ['clean', 'classic']) {
       await page.evaluate((t) => { document.body.dataset.dmTheme = t; }, theme);
@@ -123,7 +123,7 @@ await runCheck('dm-sheet', async ({ page }) => {
   await S.waitFor({ state: 'detached' });
   await openSheet('Keswick Featherfinger');
   assert.equal(await activeTab(), 'Combat', 'another adventurer opens on the same tab');
-  assert.equal(await S.locator('.defense-formula').count(), 1, 'and shows that tab');
+  assert.equal(await S.locator('[data-dm="ac-total"]').count(), 1, 'and shows that tab');
   await tab('Inventory');
   await page.reload();
   await page.waitForTimeout(700);
@@ -348,136 +348,155 @@ await runCheck('dm-sheet', async ({ page }) => {
   await openSheet('Oaf Wizard');
   await tab('Spells');
   let oaf = await char(id.Oaf);
-  const statVals = () => S.locator('.spell-stat .spell-stat__value');
-  assert.equal(await statVals().nth(0).textContent(), signed(H.spellAttackBonus(oaf)));
-  assert.equal(await statVals().nth(1).textContent(), String(H.spellSaveDC(oaf)));
+  const atkVal = () => S.locator('[data-dm="spell-attack"]').textContent();
+  const dcVal = () => S.locator('[data-dm="spell-dc"]').textContent();
+  const ability = (a) => S.getByRole('group', { name: 'Casting ability' }).getByRole('button', { name: a, exact: true }).click();
+  assert.equal(await atkVal(), signed(H.spellAttackBonus(oaf)));
+  assert.equal(await dcVal(), String(H.spellSaveDC(oaf)));
   assert.deepEqual([H.spellAttackBonus(oaf), H.spellSaveDC(oaf)], [6, 14], 'INT 18 at level 4');
-  await S.locator('.spell-ability-btn', { hasText: 'WIS' }).click();
+  await ability('WIS');
   oaf = await char(id.Oaf);
   assert.equal(oaf.spellcastingAbility, 'wis');
-  assert.equal(await statVals().nth(0).textContent(), signed(H.spellAttackBonus(oaf)));
-  assert.equal(await statVals().nth(1).textContent(), String(H.spellSaveDC(oaf)));
+  assert.equal(await atkVal(), signed(H.spellAttackBonus(oaf)));
+  assert.equal(await dcVal(), String(H.spellSaveDC(oaf)));
   assert.equal(H.spellSaveDC(oaf), 11);
-  await S.locator('.spell-ability-btn', { hasText: 'INT' }).click();
-  const list = S.locator('.spells-list .spell-row');
-  const spellRow = (n) => S.locator('.spells-list .spell-row', { has: page.locator('.spell-row__name', { hasText: exact(n) }) });
+  await ability('INT');
+  const list = S.locator('[data-dm="spell-list"] [data-dm="spell"]');
+  const spellRow = (n) => S.locator(`[data-dm="spell-list"] [data-dm="spell"][data-name="${n}"]`);
   const sp = async (n) => (await char(id.Oaf)).spells.filter((s) => s.name === n);
   assert.equal(await list.count(), oaf.spells.length, 'every prepared spell and cantrip listed');
-  assert.deepEqual(await S.locator('.spell-group__label').allTextContents(), ['Cantrips', '1st Level', '2nd Level']);
-  assert.equal(await S.locator('.spell-prep__count').textContent(), String(oaf.spells.filter((s) => s.level > 0 && s.prepared).length));
-  assert.equal(await S.locator('.spell-prep__max').textContent(), String(H.abilityMod(18) + 4), 'wizard prepares INT + level');
+  assert.deepEqual(await S.locator('[data-dm="level-label"]').allTextContents(), ['Cantrips', '1st level', '2nd level']);
+  assert.equal(await S.locator('[data-dm="prep-count"]').textContent(), String(oaf.spells.filter((s) => s.level > 0 && s.prepared).length));
+  assert.equal(await S.locator('[data-dm="prep-max"]').textContent(), String(H.abilityMod(18) + 4), 'wizard prepares INT + level');
   // Cantrip scaling at level 4
   const fireBolt = (await sp('Fire Bolt'))[0];
-  assert.equal(await spellRow('Fire Bolt').locator('.spell-cantrip-scale').textContent(), H.cantripScaledDice(fireBolt.description, 4));
+  assert.equal(await spellRow('Fire Bolt').locator('[data-dm="cantrip-dice"]').textContent(), H.cantripScaledDice(fireBolt.description, 4));
   assert.equal(H.cantripScaledDice(fireBolt.description, 4), '1d10');
+  // A spell row expands for its details
+  await spellRow('Fire Bolt').locator('[data-dm="spell-name"]').click();
+  assert.match(await spellRow('Fire Bolt').locator('[data-dm="spell-detail"]').textContent(), /Range120 feet/);
   await shot('spells');
+  await spellRow('Fire Bolt').locator('[data-dm="spell-name"]').click();
+  assert.equal(await spellRow('Fire Bolt').locator('[data-dm="spell-detail"]').count(), 0, 'and collapses');
 
   // Spell book: search, available → learned → prepared, ritual
-  const book = S.locator('.dm-spellbook');
-  await book.locator('.dm-spellbook__search').fill('detect magic');
-  const bookRow = (n) => book.locator('.dm-spellbook__row', { has: page.locator('.dm-spellbook__name-btn', { hasText: exact(n) }) });
-  assert.equal(await book.locator('.dm-spellbook__row').count(), SPELLS.filter((s) => s.classes.includes('wizard') && s._nameLower.includes('detect magic')).length, 'search filters the class list');
-  assert.match(await bookRow('Detect Magic').getAttribute('class'), /--available/);
-  await bookRow('Detect Magic').locator('.dm-spellbook__status-btn').click();
+  const book = S.locator('[data-dm="spellbook"]');
+  await book.locator('[data-dm="book-search"]').fill('detect magic');
+  const bookRow = (n) => book.locator(`[data-dm="book-row"][data-name="${n}"]`);
+  assert.equal(await book.locator('[data-dm="book-row"]').count(), SPELLS.filter((s) => s.classes.includes('wizard') && s._nameLower.includes('detect magic')).length, 'search filters the class list');
+  assert.equal(await bookRow('Detect Magic').getAttribute('data-status'), 'available');
+  await bookRow('Detect Magic').locator('[data-dm="book-status"]').click();
   let dm = (await sp('Detect Magic'))[0];
   assert.ok(dm && !dm.prepared && dm.ritual, 'learned (not prepared), ritual from the compendium');
-  assert.match(await bookRow('Detect Magic').getAttribute('class'), /--learned/);
+  assert.equal(await bookRow('Detect Magic').getAttribute('data-status'), 'learned');
   assert.equal(await spellRow('Detect Magic').count(), 0, 'learned spells stay out of the prepared list');
-  await bookRow('Detect Magic').locator('.dm-spellbook__status-btn').click();
+  await bookRow('Detect Magic').locator('[data-dm="book-status"]').click();
   assert.equal((await sp('Detect Magic'))[0].prepared, true, 'prepared from the book');
-  assert.match(await bookRow('Detect Magic').getAttribute('class'), /--prepared/);
-  assert.equal(await spellRow('Detect Magic').locator('.spell-ritual-badge').count(), 1, 'ritual badge');
-  await bookRow('Detect Magic').locator('.dm-spellbook__status-btn').click();
+  assert.equal(await bookRow('Detect Magic').getAttribute('data-status'), 'prepared');
+  assert.equal(await spellRow('Detect Magic').locator('[data-dm="ritual"]').count(), 1, 'ritual badge');
+  await bookRow('Detect Magic').locator('[data-dm="book-status"]').click();
   assert.equal((await sp('Detect Magic'))[0].prepared, false, 'unprepared from the book');
-  await bookRow('Detect Magic').locator('.dm-spellbook__status-btn').click();
-  await book.locator('.dm-spellbook__search').fill('');
+  await bookRow('Detect Magic').locator('[data-dm="book-status"]').click();
+  await book.locator('[data-dm="book-search"]').fill('');
 
   // Always prepared (edit), Unprepare All / Prepare All
   await spellRow('Magic Missile').getByTitle('Edit').click();
-  let form = S.locator('.spell-form');
-  await form.locator('.spell-form__toggle', { hasText: 'Always Prepared' }).locator('input').check();
-  await form.locator('.spell-form__field', { hasText: 'Notes' }).locator('input').fill('3 darts · 1d4+1 each');
-  await form.locator('.spell-form__save').click();
+  let form = S.locator('[data-dm="spell-form"]');
+  await form.getByRole('checkbox', { name: 'Always prepared' }).check();
+  await form.locator('[name="notes"]').fill('3 darts · 1d4+1 each');
+  await form.locator('[data-dm="spell-save"]').click();
   let mm = (await sp('Magic Missile'))[0];
   assert.ok(mm.alwaysPrepared && mm.notes === '3 darts · 1d4+1 each', 'edit saved');
-  assert.equal(await spellRow('Magic Missile').locator('.spell-always-dot').count(), 1);
-  assert.equal(await spellRow('Magic Missile').locator('.spell-meta__notes').textContent(), '3 darts · 1d4+1 each');
-  await S.locator('.spells-prepare-btn', { hasText: exact('Unprepare All') }).click();
+  assert.equal(await spellRow('Magic Missile').locator('[data-dm="always"]').count(), 1);
+  assert.equal(await spellRow('Magic Missile').locator('[data-dm="spell-notes"]').textContent(), '3 darts · 1d4+1 each');
+  await S.locator('[data-dm="unprepare-all"]').click();
   oaf = await char(id.Oaf);
   assert.ok(oaf.spells.every((s) => s.prepared === s.alwaysPrepared || s.alwaysPrepared), 'all unprepared but always-prepared');
   assert.equal(await list.count(), oaf.spells.filter((s) => s.level === 0 || s.alwaysPrepared).length, 'cantrips and always-prepared remain');
   assert.equal(await spellRow('Magic Missile').count(), 1);
-  await S.locator('.spells-prepare-btn', { hasText: exact('Prepare All') }).click();
+  await S.locator('[data-dm="prepare-all"]').click();
   oaf = await char(id.Oaf);
   assert.ok(oaf.spells.every((s) => s.prepared), 'all prepared');
   assert.equal(await list.count(), oaf.spells.length);
 
   // Custom spell from an item: concentration, rounds, cast without a slot, charges
-  await S.locator('.spells-add-btn', { hasText: '+ Custom' }).click();
-  form = S.locator('.spell-form-wrap .spell-form');
-  await form.locator('.spell-form__input').first().fill('Wand Web');
-  await form.locator('.spell-form__select').selectOption('2');
-  await form.locator('.spell-form__field', { hasText: 'Rounds' }).locator('input').fill('10');
-  await form.locator('.spell-form__toggle', { hasText: 'Concentration' }).locator('input').check();
-  await form.locator('.spell-form__toggle', { hasText: 'From Item' }).locator('input').check();
-  await form.locator('.spell-form__save').click();
+  await S.locator('[data-dm="add-custom-spell"]').click();
+  form = S.locator('[data-dm="spell-form-new"]');
+  await form.locator('[name="name"]').fill('Wand Web');
+  await form.locator('[name="level"]').selectOption('2');
+  await form.locator('[name="durationRounds"]').fill('10');
+  await form.getByRole('checkbox', { name: 'Concentration' }).check();
+  await form.getByRole('checkbox', { name: 'From item' }).check();
+  await form.locator('[data-dm="spell-save"]').click();
   let ww = (await sp('Wand Web'))[0];
   assert.ok(ww && ww.level === 2 && ww.concentration && ww.fromItem && ww.durationRounds === 10, 'custom spell added');
   const slots2 = async () => (await char(id.Oaf)).spellSlots[1].used;
   const used0 = await slots2();
-  await spellRow('Wand Web').locator('.spell-cast-btn').click();
+  await spellRow('Wand Web').locator('[data-dm="cast"]').click();
   ww = (await sp('Wand Web'))[0];
   assert.ok(ww.active && ww.roundsRemaining === 10, 'cast: active with its round counter');
   assert.equal(await slots2(), used0, 'item spells use no slot');
-  assert.equal(await spellRow('Wand Web').locator('.spell-conc-badge').textContent(), '◎ Concentrating');
-  await spellRow('Wand Web').locator('.spell-rounds__tick').click();
-  assert.equal(await spellRow('Wand Web').locator('.spell-rounds__num').textContent(), '9', 'round counter ticks');
+  assert.equal(await spellRow('Wand Web').locator('[data-dm="conc"]').textContent(), 'Concentrating');
+  await spellRow('Wand Web').locator('[data-dm="tick"]').click();
+  assert.equal(await spellRow('Wand Web').locator('[data-dm="rounds-left"]').textContent(), '9', 'round counter ticks');
   assert.equal((await sp('Wand Web'))[0].roundsRemaining, 9);
-  await spellRow('Wand Web').locator('.spell-end-btn').click();
+  await spellRow('Wand Web').locator('[data-dm="end"]').click();
   assert.equal((await sp('Wand Web'))[0].active, false, 'End');
-  await spellRow('Wand Web').locator('.spell-item-btn').click();
+  await spellRow('Wand Web').locator('[data-dm="item-charges"]').click();
   assert.equal((await sp('Wand Web'))[0].itemChargesEmpty, true);
-  assert.equal(await spellRow('Wand Web').locator('.spell-cast-btn').isDisabled(), true, 'no charges, no cast');
+  assert.equal(await spellRow('Wand Web').locator('[data-dm="cast"]').isDisabled(), true, 'no charges, no cast');
   await spellRow('Wand Web').getByTitle('Remove').click();
   assert.equal((await sp('Wand Web')).length, 0, 'removed');
 
   // Casting spends slots; concentration is exclusive; no slots locks casting
-  await spellRow('Invisibility').locator('.spell-cast-btn').click();
-  await spellRow('Spider Climb').locator('.spell-cast-btn').click();
+  await spellRow('Invisibility').locator('[data-dm="cast"]').click();
+  await spellRow('Spider Climb').locator('[data-dm="cast"]').click();
   assert.equal((await sp('Invisibility'))[0].active, false, 'a new concentration spell ends the old one');
   assert.equal((await sp('Spider Climb'))[0].active, true);
-  await spellRow('Mirror Image').locator('.spell-cast-btn').click();
+  await spellRow('Mirror Image').locator('[data-dm="cast"]').click();
   assert.equal((await sp('Spider Climb'))[0].active, true, 'a spell without concentration leaves concentration alone');
-  assert.equal(await spellRow('Mirror Image').locator('.spell-rounds__num').textContent(), '10');
+  assert.equal(await spellRow('Mirror Image').locator('[data-dm="rounds-left"]').textContent(), '10');
   assert.equal(await slots2(), 3, 'each cast spends a 2nd-level slot');
-  assert.equal(await spellRow('Misty Step').locator('.spell-cast-btn').isDisabled(), true, 'no slots left');
-  assert.equal(await spellRow('Misty Step').locator('.spell-cast-btn').getAttribute('title'), 'No slots remaining');
-  await spellRow('Spider Climb').locator('.spell-end-btn').click();
-  await spellRow('Mirror Image').locator('.spell-end-btn').click();
+  assert.equal(await spellRow('Misty Step').locator('[data-dm="cast"]').isDisabled(), true, 'no slots left');
+  assert.equal(await spellRow('Misty Step').locator('[data-dm="cast"]').getAttribute('title'), 'No slots remaining');
+  await shot('spells-casting');
+  await spellRow('Spider Climb').locator('[data-dm="end"]').click();
+  await spellRow('Mirror Image').locator('[data-dm="end"]').click();
+  // The level header's slots: Meter and a stepper for slots left
+  const level2 = S.locator('[data-dm="spell-level"][data-level="2"] [data-dm="level-slots"]');
+  assert.equal(await level2.getByRole('group', { name: '2nd-level slots left' }).locator('span').textContent(), '0');
+  assert.match(await level2.textContent(), /of 3 slots left/);
+  await level2.getByRole('button', { name: 'Increase 2nd-level slots left' }).click();
+  assert.equal(await slots2(), 2, 'the level header restores a slot');
+  await level2.getByRole('button', { name: 'Decrease 2nd-level slots left' }).click();
+  assert.equal(await slots2(), 3, 'and spends one');
 
   // ════ 14. Spell slots: 9 levels, spend / restore ════
-  const slotRows = S.locator('.spell-level-row');
+  const slotRows = S.locator('[data-dm="slot-row"]');
   assert.equal(await slotRows.count(), 3, 'configured levels plus one');
   const slotRow = (lvl) => slotRows.nth(lvl - 1);
-  await slotRow(2).locator('.spell-pip--used').first().click();
+  const pip = (lvl, state) => slotRow(lvl).locator(`[data-dm="slot-pip"][data-state="${state}"]`).first();
+  const maxBtn = (lvl, dir) => slotRow(lvl).getByRole('button', { name: `${dir} ${['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][lvl - 1]}-level slot maximum` });
+  await pip(2, 'used').click();
   assert.equal(await slots2(), 2, 'restore a slot');
-  await slotRow(2).locator('.spell-pip--used').first().click();
-  await slotRow(2).locator('.spell-pip--used').first().click();
+  await pip(2, 'used').click();
+  await pip(2, 'used').click();
   assert.equal(await slots2(), 0);
-  await slotRow(1).locator('.spell-pip--available').first().click();
+  await pip(1, 'available').click();
   assert.equal((await char(id.Oaf)).spellSlots[0].used, 3, 'spend a slot');
-  await slotRow(1).locator('.spell-pip--used').first().click();
-  for (let lvl = 3; lvl <= 9; lvl++) await slotRow(lvl).locator('.spell-slot-adj', { hasText: '+' }).click();
+  await pip(1, 'used').click();
+  for (let lvl = 3; lvl <= 9; lvl++) await maxBtn(lvl, 'Increase').click();
   assert.equal(await slotRows.count(), 9, 'all nine levels');
-  assert.deepEqual(await S.locator('.spell-level-label').allTextContents(), ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']);
+  assert.deepEqual(await S.locator('[data-dm="slot-label"]').allTextContents(), ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']);
   oaf = await char(id.Oaf);
   assert.deepEqual(oaf.spellSlots.map((s) => s.max), [3, 3, 1, 1, 1, 1, 1, 1, 1]);
-  for (let i = 0; i < 8; i++) await slotRow(9).locator('.spell-slot-adj', { hasText: '+' }).click();
-  assert.equal(await slotRow(9).locator('.spell-slot-adj', { hasText: '+' }).isDisabled(), true, 'nine slots at most');
-  await slotRow(9).locator('.spell-pip--available').first().click();
+  for (let i = 0; i < 8; i++) await maxBtn(9, 'Increase').click();
+  assert.equal(await maxBtn(9, 'Increase').isDisabled(), true, 'nine slots at most');
+  await pip(9, 'available').click();
   assert.deepEqual((await char(id.Oaf)).spellSlots[8], { max: 9, used: 1 });
+  await shot('spell-slots');
   for (let lvl = 9; lvl >= 3; lvl--) {
-    while (!(await slotRow(lvl).locator('.spell-slot-adj', { hasText: '−' }).isDisabled())) await slotRow(lvl).locator('.spell-slot-adj', { hasText: '−' }).click();
+    while (!(await maxBtn(lvl, 'Decrease').isDisabled())) await maxBtn(lvl, 'Decrease').click();
   }
   assert.deepEqual((await char(id.Oaf)).spellSlots.slice(2).map((s) => [s.max, s.used]), Array(7).fill([0, 0]), 'lowering max clamps used');
   assert.equal(await slotRows.count(), 3);
@@ -485,63 +504,80 @@ await runCheck('dm-sheet', async ({ page }) => {
   // ════ 15. Spell compendium (Tools menu): search, filters, keys, add / add again ════
   await page.locator('[data-dm="tools"]').click();
   await page.getByRole('menuitem', { name: 'Spell compendium…' }).click();
-  const sc = page.locator('.sc-modal');
+  const sc = page.locator('[data-dm="compendium"]');
   await sc.waitFor();
-  const scCount = () => sc.locator('.sc-header__count').textContent();
+  const scCount = () => sc.locator('[data-dm="sc-count"]').textContent();
+  const scRows = sc.locator('[data-dm="sc-row"]');
+  const scSearch = sc.locator('[data-dm="sc-search"]');
   const want = (q, cls, school) => SPELLS.filter((s) => (!cls || s.classes.includes(cls)) && (!school || s.school === school) && s._nameLower.includes(q));
-  assert.equal(await sc.locator('.sc-select').first().inputValue(), 'wizard', 'opens on the adventurer\'s class');
-  assert.equal(await sc.locator('.sc-row').count(), want('', 'wizard').length);
-  await sc.locator('.sc-select').first().selectOption('');
+  await eventually(async () => assert.equal(await page.evaluate(() => document.activeElement?.dataset.dm), 'sc-search', 'search has the focus'));
+  assert.equal(await sc.locator('[data-dm="sc-class"]').inputValue(), 'wizard', 'opens on the adventurer\'s class');
+  assert.equal(await scRows.count(), want('', 'wizard').length);
+  await sc.locator('[data-dm="sc-class"]').selectOption('');
   assert.equal(await scCount(), `${SPELLS.length} spells`);
-  await sc.locator('.sc-search').fill('fire');
+  await scSearch.fill('fire');
   assert.equal(await scCount(), `${want('fire').length} / ${SPELLS.length}`, 'search');
-  await sc.locator('.sc-select').first().selectOption('wizard');
-  assert.equal(await sc.locator('.sc-row').count(), want('fire', 'wizard').length, 'class filter');
-  await sc.locator('.sc-select').nth(1).selectOption('evocation');
+  await sc.locator('[data-dm="sc-class"]').selectOption('wizard');
+  assert.equal(await scRows.count(), want('fire', 'wizard').length, 'class filter');
+  await sc.locator('[data-dm="sc-school"]').selectOption('evocation');
   let results = want('fire', 'wizard', 'evocation');
   assert.ok(results.length >= 2);
-  assert.deepEqual(await sc.locator('.sc-row__name').allTextContents(), results.map((s) => s.name), 'school filter');
+  assert.deepEqual(await sc.locator('[data-dm="sc-row-name"]').allTextContents(), results.map((s) => s.name), 'school filter');
+  // Level filter
+  const lvl3 = want('fire', 'wizard', 'evocation').filter((s) => s.level === 3);
+  await sc.getByRole('group', { name: 'Level' }).getByRole('button', { name: /^3/ }).click();
+  assert.deepEqual(await sc.locator('[data-dm="sc-row-name"]').allTextContents(), lvl3.map((s) => s.name), 'level filter');
+  await sc.getByRole('group', { name: 'Level' }).getByRole('button', { name: 'All' }).click();
   // Keyboard: arrows move through the results, Enter adds (spells Oaf does not have yet)
-  await sc.locator('.sc-search').fill('fireball');
+  await scSearch.fill('fireball');
   results = want('fireball', 'wizard', 'evocation');
   assert.ok(results.length >= 2 && results.every((s) => !oaf.spells.some((o) => o.name === s.name)));
-  assert.equal(await sc.locator('.sc-added-badge').count(), 0);
-  await sc.locator('.sc-search').press('ArrowDown');
-  await sc.locator('.sc-search').press('ArrowDown');
-  assert.equal(await sc.locator('.sc-detail__name').textContent(), results[1].name);
-  await sc.locator('.sc-search').press('ArrowUp');
-  assert.equal(await sc.locator('.sc-detail__name').textContent(), results[0].name, 'arrow keys move the focus');
-  assert.match(await sc.locator('.sc-row').first().getAttribute('class'), /sc-row--focused/);
-  await sc.locator('.sc-search').press('Enter');
+  assert.equal(await sc.locator('[data-dm="sc-added"]').count(), 0);
+  await scSearch.press('ArrowDown');
+  await scSearch.press('ArrowDown');
+  assert.equal(await sc.locator('[data-dm="sc-detail-name"]').textContent(), results[1].name);
+  await scSearch.press('ArrowUp');
+  assert.equal(await sc.locator('[data-dm="sc-detail-name"]').textContent(), results[0].name, 'arrow keys move the focus');
+  assert.equal(await scRows.first().getAttribute('data-focused'), 'true');
+  await scSearch.press('Enter');
   let added = await sp(results[0].name);
   assert.equal(added.length, 1, 'Enter adds the focused spell');
   assert.ok(added[0].prepared && !added[0].alwaysPrepared && added[0].description, 'added prepared, with its text');
-  assert.equal(await sc.locator('.sc-row').first().locator('.sc-added-badge').count(), 1, 'marked as added');
+  assert.equal(await scRows.first().locator('[data-dm="sc-added"]').count(), 1, 'marked as added');
   await shot('compendium');
-  await sc.locator('.sc-add-btn--again').click();
-  await sc.locator('.sc-always-prepared-toggle').click(); // the checkbox itself is visually hidden
-  assert.equal(await sc.locator('.sc-always-prepared-checkbox').isChecked(), true);
-  await sc.locator('.sc-add-btn--again').click();
+  await sc.locator('[data-dm="sc-add-again"]').click();
+  await sc.getByRole('checkbox', { name: /Always prepared/ }).check();
+  assert.equal(await sc.locator('[data-dm="sc-always"]').isChecked(), true);
+  await sc.locator('[data-dm="sc-add-again"]').click();
   added = await sp(results[0].name);
   assert.equal(added.length, 3, 'Add Again adds another copy');
   assert.deepEqual(added.map((s) => s.alwaysPrepared), [false, false, true], 'always-prepared option');
+  // A spell not yet on the list offers "Add to …"
+  await scSearch.press('ArrowDown');
+  assert.equal((await sc.locator('[data-dm="sc-add"]').textContent()).trim(), 'Add to Oaf Wizard');
   await page.keyboard.press('Escape');
   await sc.waitFor({ state: 'detached' });
   assert.equal(await S.count(), 1, 'closing the compendium leaves the sheet open');
   for (const s of added) await spellRow(results[0].name).first().getByTitle('Remove').click();
   assert.equal((await sp(results[0].name)).length, 0);
+  // The Spells tab opens the compendium too
+  await S.locator('[data-dm="open-compendium"]').click();
+  await sc.waitFor();
+  await sc.getByRole('button', { name: 'Close' }).click();
+  await sc.waitFor({ state: 'detached' });
+  assert.equal(await S.count(), 1);
 
   // Cantrip scaling follows level (Character tab)
   await tab('Character');
   await num(field('Level').locator('input'), 5);
   await tab('Spells');
-  assert.equal(await spellRow('Fire Bolt').locator('.spell-cantrip-scale').textContent(), '2d10', 'cantrip dice scale at level 5');
+  assert.equal(await spellRow('Fire Bolt').locator('[data-dm="cantrip-dice"]').textContent(), '2d10', 'cantrip dice scale at level 5');
   await tab('Character');
   await num(field('Level').locator('input'), 4);
   await tab('Spells');
 
   // ════ 8. Concentration check on damage while concentrating ════
-  await spellRow('Invisibility').locator('.spell-cast-btn').click();
+  await spellRow('Invisibility').locator('[data-dm="cast"]').click();
   await row('Oaf Wizard').locator('[data-dm="conc"]').waitFor();
   oaf = await char(id.Oaf);
   const conBonus = H.abilityMod(oaf.abilities.con) + (oaf.saveProficiencies.includes('con') ? H.profBonus(oaf.level) : 0) + H.auraOfProtectionBonus(oaf);
@@ -576,7 +612,7 @@ await runCheck('dm-sheet', async ({ page }) => {
   assert.equal(await invis(), false, 'End Spell ends it');
   await row('Oaf Wizard').locator('[data-dm="conc"]').waitFor({ state: 'detached' });
   // Passed roll → Continue keeps it
-  await spellRow('Invisibility').locator('.spell-cast-btn').click();
+  await spellRow('Invisibility').locator('[data-dm="cast"]').click();
   await damage(2);
   await conc.waitFor();
   await nextRolls([14]); // d20 = 15
@@ -593,7 +629,7 @@ await runCheck('dm-sheet', async ({ page }) => {
   assert.equal(await invis(), false, 'Break ends concentration');
   assert.equal(await page.locator('.conc-modal').count(), 0);
   // Restore the spent slots
-  while (await slotRow(2).locator('.spell-pip--used').count()) await slotRow(2).locator('.spell-pip--used').first().click();
+  while (await slotRow(2).locator('[data-dm="slot-pip"][data-state="used"]').count()) await pip(2, 'used').click();
 
   // ════ 16. Character tab: identity; 10. Stats with Aura of Protection ════
   await openSheet('Jarmold Grease');
@@ -746,12 +782,12 @@ await runCheck('dm-sheet', async ({ page }) => {
   await stealth.click();
   await checkStats(await char(id.Keswick));
   await tab('Combat');
-  const wcard = (n) => S.locator('.weapon-card', { has: page.locator('.weapon-card__name', { hasText: exact(n) }) });
-  assert.equal(await wcard('Psychic Dagger').locator('.weapon-stat--sneak .weapon-stat__number').textContent(), '2d6', 'sneak attack dice for a finesse weapon');
-  await S.locator('.sneak-toggle').click();
+  const wcard = (n) => S.locator(`[data-dm="weapon"][data-name="${n}"]`);
+  assert.equal(await wcard('Psychic Dagger').locator('[data-dm="sneak-dice"]').textContent(), '2d6', 'sneak attack dice for a finesse weapon');
+  await S.locator('[data-dm="sneak-toggle"]').click();
   assert.equal((await char(id.Keswick)).sneakAttack, false);
-  assert.equal(await wcard('Psychic Dagger').locator('.weapon-stat--sneak').count(), 0, 'sneak attack off');
-  await S.locator('.sneak-toggle').click();
+  assert.equal(await wcard('Psychic Dagger').locator('[data-dm="sneak"]').count(), 0, 'sneak attack off');
+  await S.locator('[data-dm="sneak-toggle"]').click();
   assert.equal((await char(id.Keswick)).sneakAttack, true);
 
   // ════ 11. Combat: armour, base AC, shield, effective AC with fighting style (Brick) ════
@@ -760,58 +796,66 @@ await runCheck('dm-sheet', async ({ page }) => {
   const acNow = async (expected, msg) => {
     const c = await char(id.Brick);
     assert.equal(H.calcEffectiveAC(c), expected, msg);
-    if (await S.locator('.defense-formula').count()) assert.equal(await S.locator('.defense-formula__total').textContent(), String(expected), `${msg} (Combat tab)`);
+    if (await S.locator('[data-dm="ac-total"]').count()) assert.equal(await S.locator('[data-dm="ac-total"]').textContent(), String(expected), `${msg} (Combat tab)`);
     assert.equal(await S.locator('.ac-shield__number').textContent(), String(expected), `${msg} (header)`);
     assert.equal(await row('Brick Thicketopper').locator('[data-dm="ac"]').textContent(), `AC ${expected}`, `${msg} (party strip)`);
   };
-  const armour = (t) => S.locator('.armor-type-btn', { hasText: t }).click();
+  const armour = (t) => S.getByRole('group', { name: 'Armour type' }).getByRole('button', { name: t, exact: true }).click();
+  const breakdown = () => S.locator('[data-dm="ac-breakdown"]').textContent();
   await acNow(14, 'no armour: 10 + DEX 4');
-  assert.equal(await S.locator('.defense-base-ac').count(), 0, 'no base AC without armour');
+  assert.equal(await S.locator('[data-dm="base-ac"]').count(), 0, 'no base AC without armour');
+  assert.match(await breakdown(), /Unarmoured 10DEX \+4/);
   await armour('Light');
-  await num(S.locator('.defense-base-ac__input'), 11);
+  await num(S.locator('[data-dm="base-ac"]'), 11);
   await acNow(15, 'light 11 + DEX 4');
-  assert.match(await S.locator('.defense-formula__breakdown').textContent(), /11\+4 dex/);
+  assert.match(await breakdown(), /Light armour 11DEX \+4/);
   await armour('Medium');
-  await num(S.locator('.defense-base-ac__input'), 14);
+  await num(S.locator('[data-dm="base-ac"]'), 14);
   await acNow(16, 'medium 14 + DEX (max 2)');
+  assert.match(await breakdown(), /Medium armour 14DEX \+2/);
   await armour('Heavy');
-  await num(S.locator('.defense-base-ac__input'), 18);
+  await num(S.locator('[data-dm="base-ac"]'), 18);
   await acNow(18, 'heavy 18, no DEX');
-  await S.locator('.shield-btn').click();
+  assert.doesNotMatch(await breakdown(), /DEX/);
+  await S.locator('[data-dm="shield"]').click();
   await acNow(20, 'shield +2');
-  await num(S.locator('.shield-bonus-input'), 3);
+  await num(S.locator('[data-dm="shield-bonus"]'), 3);
   await acNow(21, 'shield +3');
+  assert.match(await breakdown(), /Shield \+3/);
   await tab('Character');
   await S.locator('.fighting-style-card', { hasText: 'Defense' }).click();
   assert.deepEqual((await char(id.Brick)).fightingStyles, ['archery', 'defense']);
   await tab('Combat');
   await acNow(22, 'defense style +1 in armour');
-  assert.match(await S.locator('.defense-formula__breakdown').textContent(), /\+1 defense style/);
+  assert.match(await breakdown(), /Defense style \+1/);
+  assert.deepEqual(await S.locator('[data-dm="fighting-styles"] [data-dm="style"]').allTextContents(), ['Archery', 'Defense'], 'fighting styles shown');
   await shot('combat');
   await armour('None');
   await acNow(17, 'defense style needs armour: 10 + 4 + 3');
+  assert.doesNotMatch(await breakdown(), /Defense style/);
 
   // ════ 12. Weapons (Brick: STR 13, DEX 18, prof +2, archery) ════
-  const hit = (n) => wcard(n).locator('.weapon-stat--atk .weapon-stat__number').textContent();
-  const dmgOf = (n) => wcard(n).locator('.weapon-stat--dmg .weapon-stat__number').textContent();
+  const hit = (n) => wcard(n).locator('[data-dm="to-hit"]').textContent();
+  const dmgOf = (n) => wcard(n).locator('[data-dm="damage"]').textContent();
+  const tags = (n) => wcard(n).locator('[data-dm="tag"]');
   assert.equal(await hit('Longbow'), '+8', 'DEX 4 + prof 2 + archery 2');
-  assert.match(await wcard('Longbow').locator('.weapon-card__formula').textContent(), /ARCHERY \+2/);
+  assert.match(await wcard('Longbow').locator('[data-dm="formula"]').textContent(), /archery \+2/);
   assert.equal(await hit('Greatsword'), '+3');
   assert.equal(await dmgOf('Greatsword'), '2d6+1');
-  assert.equal(await wcard('Greatsword').locator('.weapon-tag', { hasText: exact('2h') }).count(), 1);
+  assert.equal(await tags('Greatsword').filter({ hasText: exact('Two-handed') }).count(), 1);
   // Add
-  await S.locator('.weapons-add-btn').click();
-  let wf = S.locator('.weapon-card--new .weapon-form');
-  const wField = (label) => wf.locator('.weapon-form__field', { has: page.locator('.weapon-form__label', { hasText: exact(label) }) });
-  const wToggle = (label) => wf.locator('.weapon-form__toggle', { hasText: exact(label) }).locator('input');
-  await wField('Name').locator('input').fill('Longsword');
-  await wField('Dice').locator('input').fill('1d8');
+  await S.locator('[data-dm="add-weapon"]').click();
+  let wf = S.locator('[data-dm="weapon-form-new"]');
+  const wField = (name) => wf.locator(`[name="${name}"]`);
+  const wToggle = (label) => wf.getByRole('checkbox', { name: label, exact: true });
+  await wField('name').fill('Longsword');
+  await wField('damageDice').fill('1d8');
   await wToggle('Versatile').check();
-  await wField('2H Dice').locator('input').fill('1d10');
-  await wField('Type').locator('input').fill('Slashing');
-  await wField('Ability').locator('select').selectOption('str');
-  await wField('Magic Bonus').locator('input').fill('1');
-  await wf.locator('.weapon-form__save').click();
+  await wField('versatileDice').fill('1d10');
+  await wField('damageType').fill('Slashing');
+  await wField('stat').selectOption('str');
+  await wField('attackBonus').fill('1');
+  await wf.locator('[data-dm="weapon-save"]').click();
   const lsw = async () => (await char(id.Brick)).weapons.find((w) => w.name === 'Longsword');
   assert.deepEqual(
     (({ damageDice, versatile, versatileDice, damageType, stat, attackBonus, proficient, finesse, twoHanded, ranged }) => ({ damageDice, versatile, versatileDice, damageType, stat, attackBonus, proficient, finesse, twoHanded, ranged }))(await lsw()),
@@ -820,44 +864,46 @@ await runCheck('dm-sheet', async ({ page }) => {
   );
   assert.equal(await hit('Longsword'), '+4', 'STR 1 + prof 2 + magic 1');
   assert.equal(await dmgOf('Longsword'), '1d8+2', 'STR 1 + magic 1');
-  await wcard('Longsword').locator('.grip-btn', { hasText: '2H' }).click();
+  const grip = (n, g) => wcard(n).getByRole('group', { name: 'Grip' }).getByRole('button', { name: g, exact: true }).click();
+  await grip('Longsword', '2H');
   assert.equal(await dmgOf('Longsword'), '1d10+2', 'versatile two-handed dice');
-  assert.match(await wcard('Longsword').locator('.weapon-card__formula').textContent(), /two-handed/);
+  assert.match(await wcard('Longsword').locator('[data-dm="formula"]').textContent(), /two-handed/);
   // Great Weapon Fighting and Two-Weapon Fighting (Character tab)
   await tab('Character');
   await S.locator('.fighting-style-card', { hasText: 'Great Weapon' }).click();
   await S.locator('.fighting-style-card', { hasText: 'Two-Weapon' }).click();
   await tab('Combat');
-  const gwf = (n) => wcard(n).locator('.weapon-tag--gwf').count();
+  const gwf = (n) => tags(n).filter({ hasText: exact('GWF') }).count();
   assert.equal(await gwf('Greatsword'), 1, 'GWF on a two-handed weapon');
   assert.equal(await gwf('Longsword'), 0, 'not on a versatile weapon in one hand');
-  await wcard('Longsword').locator('.grip-btn', { hasText: '2H' }).click();
+  await grip('Longsword', '2H');
   assert.equal(await gwf('Longsword'), 1, 'GWF on a versatile weapon in two hands');
   assert.equal(await gwf('Longbow'), 0);
-  assert.equal(await wcard('Greatsword').locator('.weapon-stat--twf .weapon-stat__number').textContent(), '+1', 'offhand: ability modifier');
-  assert.equal(await wcard('Longbow').locator('.weapon-stat--twf').count(), 0, 'no offhand for ranged');
+  assert.equal(await wcard('Greatsword').locator('[data-dm="offhand-value"]').textContent(), '+1', 'offhand: ability modifier');
+  assert.equal(await wcard('Longbow').locator('[data-dm="offhand"]').count(), 0, 'no offhand for ranged');
+  await shot('weapons');
   // Edit: finesse, not proficient, two-handed instead of versatile, damage type
   await wcard('Longsword').getByTitle('Edit').click();
-  wf = wcard('Longsword').locator('.weapon-form');
+  wf = wcard('Longsword').locator('[data-dm="weapon-form"]');
   await wToggle('Finesse').check();
   await wToggle('Proficient').uncheck();
   await wToggle('Versatile').uncheck();
-  await wToggle('Two-Handed').check();
-  await wField('Type').locator('input').fill('Radiant');
-  await wf.locator('.weapon-form__save').click();
+  await wToggle('Two-handed').check();
+  await wField('damageType').fill('Radiant');
+  await wf.locator('[data-dm="weapon-save"]').click();
   let w = await lsw();
   assert.deepEqual([w.finesse, w.proficient, w.versatile, w.twoHanded, w.damageType], [true, false, false, true, 'Radiant'], 'edit saved');
   assert.equal(await hit('Longsword'), '+5', 'finesse uses DEX 4, no prof, magic 1');
   assert.equal(await dmgOf('Longsword'), '1d8+5');
-  assert.equal(await wcard('Longsword').locator('.weapon-stat--dmg .weapon-stat__label').textContent(), 'Radiant');
-  for (const t of ['finesse', '2h', 'no prof', 'GWF']) assert.equal(await wcard('Longsword').locator('.weapon-tag', { hasText: exact(t) }).count(), 1, `tag ${t}`);
+  assert.equal(await wcard('Longsword').locator('[data-dm="damage-type"]').textContent(), 'Radiant');
+  for (const t of ['Finesse', 'Two-handed', 'Not proficient', 'GWF']) assert.equal(await tags('Longsword').filter({ hasText: exact(t) }).count(), 1, `tag ${t}`);
   // Edit: plain WIS weapon, ranged (archery, no GWF)
   await wcard('Longsword').getByTitle('Edit').click();
-  wf = wcard('Longsword').locator('.weapon-form');
+  wf = wcard('Longsword').locator('[data-dm="weapon-form"]');
   await wToggle('Finesse').uncheck();
   await wToggle('Ranged').check();
-  await wField('Ability').locator('select').selectOption('wis');
-  await wf.locator('.weapon-form__save').click();
+  await wField('stat').selectOption('wis');
+  await wf.locator('[data-dm="weapon-save"]').click();
   w = await lsw();
   assert.deepEqual([w.stat, w.ranged], ['wis', true]);
   assert.equal(await hit('Longsword'), '+5', 'WIS 2 + magic 1 + archery 2');
@@ -866,89 +912,93 @@ await runCheck('dm-sheet', async ({ page }) => {
   await wcard('Longsword').getByTitle('Remove').click();
   assert.equal(await lsw(), undefined, 'weapon removed');
   // Extra Attack by class and level
-  assert.equal(await S.locator('.extra-attack-banner').count(), 0, 'level 4 fighter: one attack');
+  assert.equal(await S.locator('[data-dm="extra-attack"]').count(), 0, 'level 4 fighter: one attack');
   await tab('Character');
   await num(field('Level').locator('input'), 5);
   await tab('Combat');
   assert.equal(H.attacksPerAction(await char(id.Brick)), 2);
-  assert.match(await S.locator('.extra-attack-banner').textContent(), /2 attacks/);
+  assert.match(await S.locator('[data-dm="extra-attack"]').textContent(), /2 attacks/);
   await tab('Character');
   await num(field('Level').locator('input'), 11);
   await tab('Combat');
-  assert.match(await S.locator('.extra-attack-banner').textContent(), /3 attacks/, 'level 11 fighter: three');
+  assert.match(await S.locator('[data-dm="extra-attack"]').textContent(), /3 attacks/, 'level 11 fighter: three');
   await tab('Character');
   await num(field('Level').locator('input'), 4);
 
   // ════ 18. Inventory (Brick) ════
   await tab('Inventory');
-  await num(S.locator('.gold-tracker__input'), 250);
+  await num(S.locator('[data-dm="coin-gp"]'), 250);
   assert.equal((await char(id.Brick)).gold.gp, 250, 'gold held');
   await eventually(async () => assert.equal(await S.locator('.gold-coin__value').inputValue(), '250', 'header gold follows'));
-  await S.locator('.inv-add-input').fill('Ring of Warding');
-  await S.locator('.inv-add-input').press('Enter');
+  // The other coins
+  for (const [k, v] of [['pp', 3], ['ep', 4], ['sp', 12], ['cp', 30]]) await num(S.locator(`[data-dm="coin-${k}"]`), v);
+  assert.deepEqual((await char(id.Brick)).gold, { cp: 30, sp: 12, ep: 4, gp: 250, pp: 3 }, 'cp / sp / ep / gp / pp');
+  await S.locator('[data-dm="add-item-input"]').fill('Ring of Warding');
+  await S.locator('[data-dm="add-item-input"]').press('Enter');
   const item = async (n = 'Ring of Warding') => (await char(id.Brick)).inventory.find((i) => i.name === n);
   let it = await item();
   assert.deepEqual([it.quantity, it.valuegp, it.equipped, it.modifiers], [1, 0, false, []], 'item added');
-  const irow = (n = 'Ring of Warding') => S.locator('.inv-row', { has: page.locator('.inv-row__name-btn', { hasText: n }) });
-  const panel = irow().locator('.inv-edit-panel');
+  const irow = (n = 'Ring of Warding') => S.locator(`[data-dm="item"][data-name="${n}"]`);
+  const panel = irow().locator('[data-dm="item-editor"]');
   await panel.waitFor(); // a new item opens for editing
-  const pair = (label) => panel.locator('.inv-edit-pair', { hasText: label }).locator('input');
-  await num(pair('Quantity'), 2);
-  await num(pair('Value'), 50);
-  await panel.locator('.inv-edit-textarea').fill('A plain silver band.');
-  await panel.locator('.inv-edit-textarea').blur();
+  await num(panel.locator('[name="quantity"]'), 2);
+  await num(panel.locator('[name="valuegp"]'), 50);
+  await panel.locator('[name="description"]').fill('A plain silver band.');
+  await panel.locator('[name="description"]').blur();
   it = await item();
   assert.deepEqual([it.quantity, it.valuegp, it.description], [2, 50, 'A plain silver band.']);
-  assert.equal(await irow().locator('.inv-qty-val').textContent(), '×2');
-  assert.equal(await irow().locator('.inv-row__value').textContent(), '50 gp');
-  await irow().getByTitle('Increase quantity').click();
+  const qty = () => irow().getByRole('group', { name: 'quantity' }).locator('span').textContent();
+  assert.equal(await qty(), '2');
+  assert.equal(await irow().locator('[data-dm="item-value"]').textContent(), '50 gp');
+  await irow().getByRole('button', { name: 'Increase quantity' }).click();
   assert.equal((await item()).quantity, 3);
-  await irow().getByTitle('Decrease quantity').click();
+  assert.equal(await qty(), '3');
+  await irow().getByRole('button', { name: 'Decrease quantity' }).click();
   assert.equal((await item()).quantity, 2);
-  assert.equal(await S.locator('.gold-tracker__items-value').textContent(), 'Items: 100 gp', 'total value = quantity × value');
+  assert.equal(await S.locator('[data-dm="items-value"]').textContent(), 'Items worth 100 gp', 'total value = quantity × value');
   // Effects: add / mul / set, only while equipped
-  await panel.locator('.inv-add-effect-btn').click();
-  await panel.locator('.inv-add-effect-btn').click();
-  await panel.locator('.inv-add-effect-btn').click();
-  const eff = (i) => panel.locator('.inv-effect-row').nth(i);
-  await eff(1).locator('.inv-effect-select--op').selectOption('mul');
-  await num(eff(1).locator('.inv-effect-input'), 2);
-  await eff(2).locator('.inv-effect-select').first().selectOption('abilities.str');
-  await eff(2).locator('.inv-effect-select--op').selectOption('set');
-  await num(eff(2).locator('.inv-effect-input'), 19);
+  await panel.locator('[data-dm="add-effect"]').click();
+  await panel.locator('[data-dm="add-effect"]').click();
+  await panel.locator('[data-dm="add-effect"]').click();
+  const eff = (i) => panel.locator('[data-dm="effect"]').nth(i);
+  await eff(1).locator('[name="op"]').selectOption('mul');
+  await num(eff(1).locator('[name="value"]'), 2);
+  await eff(2).locator('[name="stat"]').selectOption('abilities.str');
+  await eff(2).locator('[name="op"]').selectOption('set');
+  await num(eff(2).locator('[name="value"]'), 19);
   assert.deepEqual((await item()).modifiers, [
     { stat: 'ac', op: 'add', value: 1 }, { stat: 'ac', op: 'mul', value: 2 }, { stat: 'abilities.str', op: 'set', value: 19 },
   ]);
   await acNow(17, 'effects do nothing until equipped');
-  await irow().locator('.inv-equip-btn').click();
+  await irow().locator('[data-dm="item-equipped"]').click();
   assert.equal((await item()).equipped, true);
   await acNow(36, '(17 + 1) × 2');
-  await eff(1).locator('.inv-effect-select--op').selectOption('set');
-  await num(eff(1).locator('.inv-effect-input'), 15);
+  await eff(1).locator('[name="op"]').selectOption('set');
+  await num(eff(1).locator('[name="value"]'), 15);
   await acNow(15, 'set AC 15');
-  assert.deepEqual(await irow().locator('.inv-mod-badge').allTextContents(), ['+1 AC', '=15 AC', '=19 STR']);
+  assert.deepEqual(await irow().locator('[data-dm="item-effect"]').allTextContents(), ['+1 AC', '=15 AC', '=19 STR']);
   await shot('inventory');
   await tab('Stats');
   assert.equal(await col('str').locator('.ability-card__effective').textContent(), '19', 'STR set by the item');
   assert.equal(await col('str').locator('.ability-card__mod').textContent(), '+4');
   await checkStats(await char(id.Brick));
   await tab('Inventory');
-  await irow().locator('.inv-row__name-btn').click(); // reopen the edit panel
-  await eff(2).locator('.inv-effect-remove').click();
+  await irow().locator('[data-dm="item-name"]').click(); // reopen the edit panel
+  await eff(2).locator('[data-dm="remove-effect"]').click();
   assert.equal((await item()).modifiers.length, 2, 'effect removed');
-  await irow().locator('.inv-equip-btn').click();
+  await irow().locator('[data-dm="item-equipped"]').click();
   await acNow(17, 'unequipped');
   // Send to another character
-  await panel.locator('.inv-send-btn', { hasText: 'Keswick Featherfinger' }).click();
+  await panel.locator('[data-dm="send-to"]', { hasText: 'Keswick Featherfinger' }).click();
   assert.equal(await item(), undefined, 'sent away');
   const sent = (await char(id.Keswick)).inventory.find((i) => i.name === 'Ring of Warding');
   assert.ok(sent && !sent.equipped && sent.quantity === 2 && sent.valuegp === 50, 'arrives unequipped with its details');
   // Remove
-  await S.locator('.inv-add-input').fill('Rope');
-  await S.locator('.inv-add-btn').click();
-  await irow('Rope').locator('.inv-remove-btn').click();
+  await S.locator('[data-dm="add-item-input"]').fill('Rope');
+  await S.locator('[data-dm="add-item"]').click();
+  await irow('Rope').locator('[data-dm="remove-item"]').click();
   assert.equal(await item('Rope'), undefined, 'item removed');
-  assert.equal(await S.locator('.gold-tracker__items-value').count(), 0, 'no items value left');
+  assert.equal(await S.locator('[data-dm="items-value"]').count(), 0, 'no items value left');
 
   // ════ 16. Character tab: identity on a new adventurer ════
   await page.locator('[data-dm="add-adventurer"]').click();

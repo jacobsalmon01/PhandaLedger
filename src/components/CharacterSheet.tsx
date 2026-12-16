@@ -4,13 +4,13 @@ import { isPlayerMode } from '../store/wsClient';
 import { CharacterHeader } from './sections/CharacterHeader';
 import { IdentitySection } from './sections/IdentitySection';
 import { AbilityScoresSection } from './sections/AbilityScoresSection';
-import { DefenseSection } from './sections/DefenseSection';
+import { DefenseSection } from '../dm/sheet/DefenseSection';
 import { HitPointsSection } from './sections/HitPointsSection';
-import { SpellSlotsSection } from './sections/SpellSlotsSection';
+import { SpellSlotsSection } from '../dm/sheet/SpellSlotsSection';
 import { ResourcesSection } from './sections/ResourcesSection';
-import { WeaponsSection } from './sections/WeaponsSection';
-import { SpellsSection } from './sections/SpellsSection';
-import { InventorySection } from './sections/InventorySection';
+import { WeaponsSection } from '../dm/sheet/WeaponsSection';
+import { SpellsSection } from '../dm/sheet/SpellsSection';
+import { InventorySection } from '../dm/sheet/InventorySection';
 
 export type Tab = 'stats' | 'combat' | 'spells' | 'character' | 'inventory';
 

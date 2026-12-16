@@ -8,7 +8,7 @@ import { loadBattleMapExport } from '../store/useBattleMapStore';
 import type { PartyExport } from '../utils/importExport';
 import { ImportExportControls } from '../components/ImportExportControls';
 import { ShareControls } from '../components/ShareControls';
-import { SpellCompendium } from '../components/SpellCompendium';
+import { SpellCompendium } from './sheet/SpellCompendium';
 import { PrintSheetsModal } from '../components/PrintSheetsModal';
 import { useDmPrefs, isTyping } from './prefs';
 import { shell, useShell } from './shellState';

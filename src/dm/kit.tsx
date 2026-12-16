@@ -229,3 +229,18 @@ export function DmDialog({ open, onOpenChange, title, description, children, foo
     </DialogPrimitive.Root>
   );
 }
+
+/**
+ * Titled block on the character sheet and in dialogs: SectionTitle (+ action on
+ * the right) over its content.
+ */
+export function Section({ title, action, children, className, ...rest }: {
+  title: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string; 'data-dm'?: string;
+}) {
+  return (
+    <section className={cn('flex flex-col gap-2', className)} {...rest}>
+      <SectionTitle action={action}>{title}</SectionTitle>
+      {children}
+    </section>
+  );
+}

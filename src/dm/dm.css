@@ -1,0 +1,153 @@
+/*
+ * The new DM screen: theme tokens (Clean and Classic) and a scoped reset.
+ *
+ * The DM shell puts `dm-root` and `data-dm-theme` on <body> while it is
+ * mounted, so menus and dialogs that Radix portals into <body> get the same
+ * tokens. Nothing here applies anywhere else.
+ */
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:is(.dm-root *));
+
+.dm-root[data-dm-theme="clean"] {
+  --background: #0e1014;
+  --foreground: #e8eaef;
+  --card: #15181e;
+  --card-foreground: #e8eaef;
+  --popover: #1a1e25;
+  --popover-foreground: #e8eaef;
+  --primary: #e3ab4c;
+  --primary-foreground: #1b1305;
+  --secondary: #1f242c;
+  --secondary-foreground: #e8eaef;
+  --muted: #1c2028;
+  --muted-foreground: #a1a9b8;
+  --accent: #262c36;
+  --accent-foreground: #f2f3f6;
+  --destructive: #f2786d;
+  --destructive-strong: #8f2f27;
+  --heal-strong: #2f6b47;
+  --border: #2a2f39;
+  --input: #323845;
+  --ring: #e3ab4c;
+  --ok: #5fc58c;
+  --warn: #e3ab4c;
+  --danger: #f2786d;
+  --map-bg: #0b0c0e;
+  --dm-font-ui: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --dm-font-head: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --dm-head-case: none;
+  --dm-head-tracking: 0;
+  --radius: 0.5rem;
+}
+
+.dm-root[data-dm-theme="classic"] {
+  --background: #141210;
+  --foreground: #eee5d1;
+  --card: #1c1915;
+  --card-foreground: #eee5d1;
+  --popover: #211d18;
+  --popover-foreground: #eee5d1;
+  --primary: #cfab55;
+  --primary-foreground: #1b1305;
+  --secondary: #2a251d;
+  --secondary-foreground: #eee5d1;
+  --muted: #25211a;
+  --muted-foreground: #bcae92;
+  --accent: #302a21;
+  --accent-foreground: #f4ecdb;
+  --destructive: #ef8a7c;
+  --destructive-strong: #8a2c25;
+  --heal-strong: #3d6b2f;
+  --border: #4b402d;
+  --input: #5a4c35;
+  --ring: #cfab55;
+  --ok: #86c06c;
+  --warn: #d9b45a;
+  --danger: #ef8a7c;
+  --map-bg: #0d0b09;
+  --dm-font-ui: 'Gentium Book Plus', 'Palatino Linotype', Georgia, serif;
+  --dm-font-head: 'Cinzel', 'Palatino Linotype', Georgia, serif;
+  --dm-head-case: uppercase;
+  --dm-head-tracking: 0.08em;
+  --radius: 0.2rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-strong: var(--destructive-strong);
+  --color-heal-strong: var(--heal-strong);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-map: var(--map-bg);
+  --font-dmui: var(--dm-font-ui);
+  --font-dmhead: var(--dm-font-head);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Tailwind's reset, limited to the DM screen (from tailwindcss/preflight.css). */
+@layer base {
+  .dm-root,
+  .dm-root *,
+  .dm-root ::before,
+  .dm-root ::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+    border-color: var(--border);
+  }
+  .dm-root {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--dm-font-ui);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .dm-root :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; }
+  .dm-root :is(ol, ul, menu) { list-style: none; }
+  .dm-root :is(img, svg, video, canvas, iframe) { display: block; vertical-align: middle; }
+  .dm-root :is(img, video) { max-width: 100%; height: auto; }
+  .dm-root :is(button, input, select, optgroup, textarea) {
+    font: inherit;
+    font-feature-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  .dm-root :is(button, [role="button"]) { cursor: pointer; }
+  .dm-root :disabled { cursor: default; }
+  .dm-root ::placeholder { color: var(--muted-foreground); opacity: 1; }
+  .dm-root textarea { resize: vertical; }
+  .dm-root [hidden]:where(:not([hidden="until-found"])) { display: none !important; }
+  .dm-root :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+}
+
+.dm-head {
+  font-family: var(--dm-font-head);
+  text-transform: var(--dm-head-case);
+  letter-spacing: var(--dm-head-tracking);
+}

@@ -128,7 +128,8 @@ export const mapState = (page) => page.evaluate(() => JSON.parse(localStorage.ge
 /**
  * Consistency guard (docs/dm-design.md): fails when a visible element on the DM
  * screen still uses a legacy stylesheet class, a monospace face (other than
- * <kbd>), or, in Clean, a Classic face (Cinzel / Gentium). Map content shared
+ * <kbd>), or, in Clean, a Classic face (Cinzel / Gentium). Elements off screen
+ * or covered (by an open sheet or dialog) are not judged. Map content shared
  * with the players and projector (inside .bm-world) is exempt. `where` names
  * the state in the failure message.
  */
@@ -145,6 +146,12 @@ export async function assertConsistent(page, where) {
       if (r.width === 0 || r.height === 0) continue;
       const cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      // Only what the DM can see: skip elements off screen or covered by something else
+      // (the map under an open sheet or dialog). The centre point decides.
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) continue;
+      const top = document.elementFromPoint(cx, cy);
+      if (top && top !== el && !el.contains(top) && !top.contains(el)) continue;
       const cls = [...el.classList].find((c) => LEGACY.test(c));
       const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       const font = cs.fontFamily.toLowerCase();

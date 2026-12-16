@@ -209,7 +209,7 @@ export function CombatPanel() {
   return (
     <section className="flex min-h-0 flex-col border-b border-border" data-dm="combat">
       <div className="flex items-center gap-1.5 px-3 pt-3 pb-2 whitespace-nowrap">
-        <SectionTitle className="min-w-0 flex-1 truncate">Combat · Round <span className="tabular-nums" data-dm="combat-round">{round}</span></SectionTitle>
+        <SectionTitle className="min-w-0 flex-1 truncate" title={`Combat, round ${round}`}>Combat · Rd <span className="tabular-nums" data-dm="combat-round">{round}</span></SectionTitle>
         <Check
           className="text-xs text-muted-foreground"
           title="Battle mode: party moves are limited to their speed and wait for confirmation"

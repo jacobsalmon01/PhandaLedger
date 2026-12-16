@@ -132,7 +132,7 @@ function TokenInspector({ token }: { token: MapToken }) {
   const hp = ch ? ch.hp.current : entry?.hp;
   const max = ch ? ch.hp.max : entry?.maxHp;
   const tracked = hp !== undefined && max !== undefined && max > 0;
-  const conditions = ch ? ch.conditions : entry?.conditions;
+  const conditions = ch ? ch.conditions : entry ? (entry.conditions ?? []) : undefined;
   const promotable = !token.characterId && !token.initiativeEntryId;
   const sub = ch
     ? `${[ch.race, ch.class && `${ch.class} ${ch.level}`].filter(Boolean).join(' · ')} · party`

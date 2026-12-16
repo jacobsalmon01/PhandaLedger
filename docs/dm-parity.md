@@ -66,17 +66,17 @@ Mark an item done as `- [x]`, with the check that proves it after the arrow.
 - [x] Selecting a combat row selects its token on the map, and the reverse [pw] → scripts/dm-combat.mjs
 
 ## Inspector (right panel, for the current selection)
-- [ ] Token: name, HP with amount + Damage / Heal (linked character or combat entry) [pw]
-- [ ] Token: conditions add/remove [pw]
-- [ ] Token: hidden from players toggle [pw]
-- [ ] Token: darkvision override (blank = inherit from character) [pw]
-- [ ] Token: height above the floor (ft), badge on the map [pw]
-- [ ] Token: 3D figure kind, facing (compass), asleep / alert / never turns [pw]
-- [ ] Token: add to combat board, with "all matching tokens" batch option [pw]
-- [ ] Token: remove from map (separated from the rest) [pw]
-- [ ] Group: count, add group to combat board (shared name/init/HP; skips party and already-added), reveal/hide all, remove all with confirm, clear [pw]
-- [ ] Template: shape, size, colour, rotate, remove [pw]
-- [ ] Light source: label, bright/dim radius, attach to token, remove [pw]
+- [x] Token: name, HP with amount + Damage / Heal (linked character or combat entry) [pw] → scripts/dm-inspector.mjs
+- [x] Token: conditions add/remove [pw] → scripts/dm-inspector.mjs
+- [x] Token: hidden from players toggle [pw] → scripts/dm-inspector.mjs
+- [x] Token: darkvision override (blank = inherit from character) [pw] → scripts/dm-inspector.mjs
+- [x] Token: height above the floor (ft), badge on the map [pw] → scripts/dm-inspector.mjs
+- [x] Token: 3D figure kind, facing (compass), asleep / alert / never turns [pw] → scripts/dm-inspector.mjs
+- [x] Token: add to combat board, with "all matching tokens" batch option [pw] → scripts/dm-inspector.mjs
+- [x] Token: remove from map (separated from the rest) [pw] → scripts/dm-inspector.mjs
+- [x] Group: count, add group to combat board (shared name/init/HP; skips party and already-added), reveal/hide all, remove all with confirm, clear [pw] → scripts/dm-inspector.mjs
+- [x] Template: shape, size, colour, rotate, remove [pw] → scripts/dm-inspector.mjs
+- [x] Light source: label, bright/dim radius, attach to token, remove [pw] → scripts/dm-inspector.mjs
 
 ## Map: tools and modes
 - [ ] Mode switcher with labels and keys: Select V, Measure M, Fog F, Walls W, Light L; current mode named under the map [pw] [shot]

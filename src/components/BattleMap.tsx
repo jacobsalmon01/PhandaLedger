@@ -4621,6 +4621,7 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
                   width: size, height: size,
                   backgroundColor: token.color,
                 }}
+                data-token-id={token.id}
                 onPointerDown={(e) => handleTokenPointerDown(e, token)}
                 title={linkedEntry ? `${linkedEntry.name}${hpView && !hideEnemyHp ? ` — ${hpView.current}/${hpView.max}` : ''}` : undefined}
               >

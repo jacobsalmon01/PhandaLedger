@@ -115,8 +115,6 @@ from a baseline taken before the removal; the player and projector shots are ide
   third success stabilises at 1 HP and a third failure marks the character dead, which closes
   the modal straight away (as in the old layout).
 - Long rest resets short rests, spell slots and resources but not hit points (as before).
-- At 1500 px the longest skill names ("Animal Handling", "Sleight of Hand") are trimmed with an
-  ellipsis in the Stats tab's six columns; they show in full on wider screens.
 
 - The DM screen is designed for a laptop or desktop (1280 px and wider); a phone-sized DM screen
   is out of scope.

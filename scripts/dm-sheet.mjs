@@ -85,22 +85,23 @@ await runCheck('dm-sheet', async ({ page }) => {
   async function openSheet(name) {
     await row(name).locator('> button').first().click();
     await S.waitFor();
-    await eventually(async () => assert.equal(await S.locator('.char-name-input').inputValue(), name));
+    await eventually(async () => assert.equal(await S.locator('[data-dm="sheet-name"]').inputValue(), name));
   }
   async function closeSheet() {
     await S.locator('[data-dm="back-to-map"]').click();
     await S.waitFor({ state: 'detached' });
   }
-  const activeTab = () => S.locator('.sheet-tab--active').textContent();
+  const activeTab = () => S.locator('[role="tab"][aria-selected="true"]').textContent();
   async function tab(label) {
-    await S.locator('.sheet-tab', { hasText: exact(label) }).click();
+    await S.getByRole('tab', { name: label, exact: true }).click();
     await eventually(async () => assert.equal(await activeTab(), label));
   }
-  const field = (label) => S.locator('.field', { has: page.locator('.field__label', { hasText: exact(label) }) });
-  // Sheet modals are not dialogs shotBoth knows (and a click on the top bar closes the condition
-  // picker); over them, set the theme on <body> directly.
+  const field = (label) => S.locator(`[data-field="${label}"]`);
+  // Every sheet shot goes through shotBoth and its consistency guard; the sheet's dialogs are
+  // DmDialogs, which shotBoth knows. The spell compendium (.sc-overlay) is not one yet and covers
+  // the theme switch, so over it the theme is set on <body> directly.
   async function shot(name) {
-    if (!(await page.locator('.crop-overlay, .death-modal-overlay, .conc-modal-overlay, .sc-overlay, .cond-picker').count())) return shotBoth(page, `sheet-${name}`);
+    if (!(await page.locator('.sc-overlay').count())) return shotBoth(page, `sheet-${name}`);
     const original = await page.evaluate(() => document.body.dataset.dmTheme);
     for (const theme of ['clean', 'classic']) {
       await page.evaluate((t) => { document.body.dataset.dmTheme = t; }, theme);
@@ -113,7 +114,7 @@ await runCheck('dm-sheet', async ({ page }) => {
   // ════ 19. Sheet tabs keep their last tab per session ════
   await openSheet('Dain Frostbeard');
   assert.equal(await activeTab(), 'Stats', 'a new session starts on Stats');
-  assert.deepEqual(await S.locator('.sheet-tab').allTextContents(), ['Stats', 'Combat', 'Spells', 'Character', 'Inventory']);
+  assert.deepEqual(await S.getByRole('tab').allTextContents(), ['Stats', 'Combat', 'Spells', 'Character', 'Inventory']);
   await tab('Combat');
   assert.equal(await page.evaluate(() => sessionStorage.getItem('phandaLedger_dmSheetTab')), 'combat');
   await closeSheet();
@@ -141,26 +142,26 @@ await runCheck('dm-sheet', async ({ page }) => {
   const pngFile = path.join(OUT, 'dm-sheet-portrait.png');
   await writeFile(pngFile, Buffer.from(png, 'base64'));
   const chooser = page.waitForEvent('filechooser');
-  await S.locator('.char-portrait-area').click();
+  await S.locator('[data-dm="portrait"]').click();
   await (await chooser).setFiles(pngFile);
-  const crop = S.locator('.crop-modal');
+  const crop = page.locator('[data-dm="crop"]');
   await crop.waitFor();
   let dain = await char(id.Dain);
   assert.match(dain.portrait, /^data:image\/jpeg;base64,/, 'upload stores a downscaled JPEG');
   assert.deepEqual(dain.portraitCrop, { scale: 1, offsetX: 0, offsetY: 0 });
-  assert.equal(await crop.locator('.crop-zoom-value').textContent(), '100%');
+  assert.equal(await crop.locator('[data-dm="crop-zoom"]').textContent(), '100%');
   // Escape belongs to the crop modal, not the sheet behind it
   await page.keyboard.press('Escape');
   await crop.waitFor({ state: 'detached' });
   assert.equal(await S.count(), 1, 'Escape in the crop modal keeps the sheet open');
-  await S.locator('.char-portrait-area').hover();
+  await S.locator('[data-dm="portrait"]').hover();
   await S.getByTitle('Adjust crop & zoom').click();
   await crop.waitFor();
-  const prev = crop.locator('.crop-preview');
+  const prev = crop.locator('[data-dm="crop-preview"]');
   const pb0 = await prev.boundingBox();
   await page.mouse.move(pb0.x + pb0.width / 2, pb0.y + pb0.height / 2);
   await page.mouse.wheel(0, -250); // scale 1 + 250 * 0.002
-  await eventually(async () => assert.equal(await crop.locator('.crop-zoom-value').textContent(), '150%', 'wheel zooms'));
+  await eventually(async () => assert.equal(await crop.locator('[data-dm="crop-zoom"]').textContent(), '150%', 'wheel zooms'));
   await page.mouse.down();
   await page.mouse.move(pb0.x + pb0.width / 2 + 62, pb0.y + pb0.height / 2, { steps: 4 });
   await page.mouse.up();
@@ -171,75 +172,75 @@ await runCheck('dm-sheet', async ({ page }) => {
   assert.ok(Math.abs(dain.portraitCrop.scale - 1.5) < 0.01, `zoom saved (${dain.portraitCrop.scale})`);
   assert.ok(Math.abs(dain.portraitCrop.offsetX - 62 / 248) < 0.02, `drag saved (${dain.portraitCrop.offsetX})`);
   assert.equal(dain.portraitCrop.offsetY, 0);
-  assert.match(await S.locator('.char-portrait__img').getAttribute('style'), /scale\(1\.5/, 'the header portrait uses the crop');
+  assert.match(await S.locator('[data-dm="portrait-img"]').getAttribute('style'), /scale\(1\.5/, 'the header portrait uses the crop');
   assert.equal(await row('Dain Frostbeard').locator('img').count(), 1, 'party strip shows the portrait');
   // Reopen: starts from the saved crop; Reset then Cancel changes nothing
-  await S.locator('.char-portrait-area').hover();
+  await S.locator('[data-dm="portrait"]').hover();
   await S.getByTitle('Adjust crop & zoom').click();
   await crop.waitFor();
-  assert.equal(await crop.locator('.crop-zoom-value').textContent(), '150%');
+  assert.equal(await crop.locator('[data-dm="crop-zoom"]').textContent(), '150%');
   await crop.getByRole('button', { name: 'Reset' }).click();
-  assert.equal(await crop.locator('.crop-zoom-value').textContent(), '100%');
+  assert.equal(await crop.locator('[data-dm="crop-zoom"]').textContent(), '100%');
   await crop.getByRole('button', { name: 'Cancel' }).click();
   await crop.waitFor({ state: 'detached' });
   assert.equal((await char(id.Dain)).portraitCrop.scale, dain.portraitCrop.scale, 'cancel keeps the saved crop');
-  await S.locator('.char-portrait-area').hover();
+  await S.locator('[data-dm="portrait"]').hover();
   await S.getByTitle('Remove portrait').click();
   dain = await char(id.Dain);
   assert.equal(dain.portrait, '', 'portrait removed');
   assert.deepEqual(dain.portraitCrop, { scale: 1, offsetX: 0, offsetY: 0 });
-  assert.equal(await S.locator('.char-portrait__empty').count(), 1);
+  assert.equal(await S.locator('[data-dm="portrait-empty"]').count(), 1);
   assert.equal(await row('Dain Frostbeard').locator('img').count(), 0);
 
   // ════ 2. Name edit; level · race · class — subclass ════
-  assert.equal(await S.locator('.char-header__tagline').textContent(), 'Level 4 · Hill Dwarf · Cleric — Life Domain');
-  await S.locator('.char-name-input').fill('Dain Stormbeard');
+  assert.equal(await S.locator('[data-dm="sheet-tagline"]').textContent(), 'Level 4 · Hill Dwarf · Cleric — Life Domain');
+  await S.locator('[data-dm="sheet-name"]').fill('Dain Stormbeard');
   assert.equal((await char(id.Dain)).name, 'Dain Stormbeard', 'name saved');
   await row('Dain Stormbeard').waitFor();
   assert.match(await S.textContent(), /Dain Stormbeard's sheet/, 'sheet bar follows the name');
-  await S.locator('.char-name-input').fill('Dain Frostbeard');
+  await S.locator('[data-dm="sheet-name"]').fill('Dain Frostbeard');
   await row('Dain Frostbeard').waitFor();
 
   // ════ 3. Conditions: add / remove, round timers, exhaustion 1–6 ════
-  await S.locator('.cond-add-btn').click();
-  const picker = S.locator('.cond-picker');
+  await S.locator('[data-dm="sheet-cond-add"]').click();
+  const picker = page.locator('[data-dm="cond-picker"]');
   await picker.waitFor();
-  const pickRow = (n) => picker.locator('.cond-pick-row', { has: page.locator('.cond-pick-row__name', { hasText: exact(n) }) });
-  await pickRow('Poisoned').locator('.cond-pick-row__btn').click();
-  await pickRow('Poisoned').locator('.cond-rounds-input').fill('3');
-  await pickRow('Prone').locator('.cond-pick-row__btn').click();
-  await pickRow('Exhaustion').locator('.cond-pick-row__btn').click();
-  const exhCtl = picker.locator('.cond-exh-ctrl');
+  const pickRow = (n) => picker.locator(`[data-dm="cond-row"][data-name="${n}"]`);
+  await pickRow('Poisoned').locator('[data-dm="cond-toggle"]').click();
+  await pickRow('Poisoned').locator('[data-dm="cond-rounds"]').fill('3');
+  await pickRow('Prone').locator('[data-dm="cond-toggle"]').click();
+  await pickRow('Exhaustion').locator('[data-dm="cond-toggle"]').click();
+  const exhCtl = picker.locator('[data-dm="exh-down"], [data-dm="exh-up"]');
   assert.equal(await exhCtl.first().isDisabled(), true, 'exhaustion cannot go below 1');
   for (let i = 0; i < 5; i++) await exhCtl.last().click();
-  assert.equal(await picker.locator('.cond-exh-label').textContent(), 'Level 6');
+  assert.equal(await picker.locator('[data-dm="exh-level"]').textContent(), 'Level 6');
   assert.equal(await exhCtl.last().isDisabled(), true, 'exhaustion stops at 6');
   await exhCtl.first().click();
   dain = await char(id.Dain);
   assert.deepEqual(dain.conditions.map((c) => [c.name, c.rounds]), [['Poisoned', 3], ['Prone', undefined], ['Exhaustion 5', undefined]]);
   await shot('conditions');
-  await picker.locator('.cond-picker__close').click();
+  await picker.getByRole('button', { name: 'Done' }).click();
   await picker.waitFor({ state: 'detached' });
-  const badge = (label) => S.locator('.cond-badge', { has: page.locator('.cond-badge__label', { hasText: exact(label) }) });
+  const badge = (label) => S.locator(`[data-dm="sheet-cond"][data-name="${label}"]`);
   assert.equal(await badge('Exhaustion 5').count(), 1, 'exhaustion level on the badge');
-  assert.equal(await badge('Poisoned').locator('.cond-badge__rounds').textContent(), '3');
-  await badge('Poisoned').locator('.cond-badge__tick').click();
-  assert.equal(await badge('Poisoned').locator('.cond-badge__rounds').textContent(), '2', 'timer ticks down');
+  assert.equal(await badge('Poisoned').locator('[data-dm="cond-left"]').textContent(), '3');
+  await badge('Poisoned').locator('[data-dm="cond-tick"]').click();
+  assert.equal(await badge('Poisoned').locator('[data-dm="cond-left"]').textContent(), '2', 'timer ticks down');
   assert.equal((await char(id.Dain)).conditions[0].rounds, 2);
-  await badge('Poisoned').locator('.cond-badge__tick').click();
-  await badge('Poisoned').locator('.cond-badge__tick').click();
+  await badge('Poisoned').locator('[data-dm="cond-tick"]').click();
+  await badge('Poisoned').locator('[data-dm="cond-tick"]').click();
   assert.equal(await badge('Poisoned').count(), 0, 'condition ends when its timer runs out');
-  await badge('Prone').locator('.cond-badge__label').click();
-  await badge('Exhaustion 5').locator('.cond-badge__label').click();
+  await badge('Prone').locator('[data-dm="cond-label"]').click();
+  await badge('Exhaustion 5').locator('[data-dm="cond-label"]').click();
   assert.deepEqual((await char(id.Dain)).conditions, [], 'clicking a badge removes it');
-  assert.equal(await S.locator('.cond-add-btn').textContent(), '+ Condition');
+  assert.equal(await S.locator('[data-dm="sheet-cond-add"]').textContent(), '+ Condition');
 
   // ════ 4. Inspiration grant / spend ════
-  const insp = S.locator('.insp-badge');
+  const insp = S.locator('[data-dm="sheet-inspiration"]');
   assert.equal(await insp.getAttribute('title'), 'Grant Inspiration');
   await insp.click();
   assert.equal((await char(id.Dain)).inspiration, true, 'inspiration granted');
-  assert.match(await insp.getAttribute('class'), /insp-badge--active/);
+  assert.equal(await insp.getAttribute('aria-pressed'), 'true');
   await row('Dain Frostbeard').locator('[data-dm="inspired"]').waitFor();
   await insp.click();
   assert.equal((await char(id.Dain)).inspiration, false, 'inspiration spent');
@@ -247,36 +248,36 @@ await runCheck('dm-sheet', async ({ page }) => {
 
   // ════ 5. Header badges: gold, AC, passive perception, speed, darkvision, hit dice ════
   dain = await char(id.Dain);
-  assert.equal(await S.locator('.ac-shield__number').textContent(), String(H.calcEffectiveAC(dain)));
+  assert.equal(await S.locator('[data-dm="sheet-ac"]').textContent(), String(H.calcEffectiveAC(dain)));
   assert.equal(H.calcEffectiveAC(dain), 18, 'heavy 16 + shield 2');
   const pp = 10 + H.abilityMod(dain.abilities.wis) + H.skillProfMult(dain, 'perception') * H.profBonus(dain.level);
-  assert.equal(await S.locator('.pp-badge__number').textContent(), String(pp));
-  assert.equal(await S.locator('.hd-badge__value').textContent(), '4d8', 'hit dice: level + die');
-  assert.equal(await S.locator('.dv-badge__value').inputValue(), '60');
-  await num(S.locator('.gold-coin__value'), 125);
-  await num(S.locator('.spd-badge__value'), 25);
-  await num(S.locator('.dv-badge__value'), 90);
+  assert.equal(await S.locator('[data-dm="sheet-pp"]').textContent(), String(pp));
+  assert.equal(await S.locator('[data-dm="sheet-hd"]').textContent(), '4d8', 'hit dice: level + die');
+  assert.equal(await S.locator('[data-dm="sheet-dv"] input').inputValue(), '60');
+  await num(S.locator('[data-dm="sheet-gold"] input'), 125);
+  await num(S.locator('[data-dm="sheet-speed"] input'), 25);
+  await num(S.locator('[data-dm="sheet-dv"] input'), 90);
   dain = await char(id.Dain);
   assert.deepEqual([dain.gold.gp, dain.speed, dain.darkvision], [125, 25, 90], 'gold, speed and darkvision edited from the header');
-  assert.equal(await S.locator('.dv-badge').getAttribute('title'), 'Darkvision: 90 ft');
-  await num(S.locator('.spd-badge__value'), 30);
+  assert.equal(await S.locator('[data-dm="sheet-dv"]').getAttribute('title'), 'Darkvision: 90 ft');
+  await num(S.locator('[data-dm="sheet-speed"] input'), 30);
 
   // ════ 6. Hit points ════
-  const cur = S.locator('.hp-display__value--current');
-  const max = S.locator('.hp-display--max .hp-display__value');
-  const temp = S.locator('.hp-display__value--temp');
+  const cur = S.locator('[data-dm="hp-current"]');
+  const max = S.locator('[data-dm="hp-max"]');
+  const temp = S.locator('[data-dm="hp-temp"]');
   const hp = async () => (await char(id.Dain)).hp;
   await num(cur, 30);
   await num(max, 40);
   await num(temp, 5);
   assert.deepEqual(await hp(), { current: 30, max: 40, temp: 5 });
-  await S.locator('.hp-display--max').hover();
+  await S.locator('[data-dm="hp-max"]').hover();
   const conMod = H.abilityMod(dain.abilities.con);
-  const tip = S.locator('.hp-max-tooltip');
-  assert.equal(await tip.isVisible(), true, 'base HP tooltip on hover');
-  assert.equal(await tip.locator('.hp-max-tooltip__row').first().locator('.hp-max-tooltip__value').textContent(), String(40 - 4 * conMod), 'base HP = max − level × CON');
+  const tip = S.locator('[data-dm="hp-max-breakdown"]');
+  assert.equal(await tip.isVisible(), true, 'base HP breakdown shown');
+  assert.equal(await tip.locator('[data-dm="hp-base"]').textContent(), String(40 - 4 * conMod), 'base HP = max − level × CON');
   assert.match(await tip.textContent(), new RegExp(`From CON \\(\\+${conMod}×4\\)\\s*\\+${4 * conMod}`));
-  const quick = (label) => S.locator('.hp-quick-btn', { hasText: exact(label) });
+  const quick = (label) => S.locator(`[data-dm="hp-quick"][data-amount="${Number(label)}"]`);
   await quick('-1').click();
   assert.deepEqual(await hp(), { current: 30, max: 40, temp: 4 }, 'temp HP soaks damage first');
   await quick('-5').click();
@@ -291,57 +292,57 @@ await runCheck('dm-sheet', async ({ page }) => {
   assert.equal((await hp()).current, 35);
   await quick('+10').click();
   assert.equal((await hp()).current, 40, 'healing stops at max');
-  const amt = S.locator('.hp-custom__input');
+  const amt = S.locator('[data-dm="hp-amount"]');
   await amt.fill('7');
-  await S.locator('.hp-custom__btn--dmg').click();
+  await S.locator('[data-dm="hp-damage"]').click();
   assert.equal((await hp()).current, 33, 'amount + Dmg');
   assert.equal(await amt.inputValue(), '', 'amount clears');
   await amt.fill('3');
-  await S.locator('.hp-custom__btn--heal').click();
+  await S.locator('[data-dm="hp-heal"]').click();
   assert.equal((await hp()).current, 36, 'amount + Heal');
   await amt.fill('4');
   await amt.press('Enter');
   assert.equal((await hp()).current, 32, 'Enter applies the amount as damage');
-  assert.equal(await S.locator('.hp-bar__text').textContent(), '32 / 40 HP');
+  assert.equal(await S.locator('[data-dm="hp-summary"]').textContent(), '32 / 40 HP');
   assert.equal(await row('Dain Frostbeard').locator('[data-dm="hp"]').textContent(), '32/40', 'party strip follows');
   await num(max, 37);
 
   // ════ 17. Resources (Character tab) ════
   await tab('Character');
   await shot('character');
-  const resRows = S.locator('.res-row-wrap');
+  const resRows = S.locator('[data-dm="resource"]');
   const resBefore = await resRows.count();
-  await S.locator('.res-add-btn').click();
+  await S.locator('[data-dm="res-add"]').click();
   assert.equal(await resRows.count(), resBefore + 1);
   const res = resRows.last();
-  await res.locator('.res-row__name').fill('Bardic Echo');
-  await num(res.locator('.res-max-edit__input'), 3);
+  await res.locator('[data-dm="res-name"]').fill('Bardic Echo');
+  await num(res.locator('[data-dm="res-max"]'), 3);
   const lastRes = async () => (await char(id.Dain)).resources.at(-1);
   assert.deepEqual(await lastRes(), { ...(await lastRes()), name: 'Bardic Echo', max: 3, used: 0, recharge: 'long' });
-  assert.equal(await res.locator('.res-pip').count(), 3, 'one pip per use');
-  await res.locator('.res-pip--available').first().click();
+  assert.equal(await res.locator('[data-dm="res-pip"]').count(), 3, 'one pip per use');
+  await res.locator('[data-dm="res-pip"][data-state="available"]').first().click();
   assert.equal((await lastRes()).used, 1, 'spend');
-  assert.equal(await res.locator('.res-row__count-avail').textContent(), '2');
-  await res.locator('.res-pip--used').first().click();
+  assert.equal(await res.locator('[data-dm="res-avail"]').textContent(), '2');
+  await res.locator('[data-dm="res-pip"][data-state="used"]').first().click();
   assert.equal((await lastRes()).used, 0, 'restore');
-  const recharge = res.locator('.res-recharge-tag');
+  const recharge = res.locator('[data-dm="res-recharge"]');
   for (const want of ['short', 'manual', 'long']) {
-    await recharge.click();
-    assert.equal((await lastRes()).recharge, want, `recharge cycles to ${want}`);
-    assert.equal(await recharge.getAttribute('data-recharge'), want);
+    await recharge.getByRole('button', { name: want }).click();
+    assert.equal((await lastRes()).recharge, want, `recharge set to ${want}`);
+    assert.equal(await res.getAttribute('data-recharge'), want);
   }
-  await res.locator('.res-desc-btn').click();
-  await res.locator('.res-desc-panel__input').fill('Echo a bardic note.');
+  await res.locator('[data-dm="res-desc-toggle"]').click();
+  await res.locator('[data-dm="res-desc"]').fill('Echo a bardic note.');
   assert.equal((await lastRes()).description, 'Echo a bardic note.', 'description saved');
-  await num(res.locator('.res-max-edit__input'), 20);
-  assert.equal(await res.locator('.res-num').count(), 1, 'large pools use a numeric tracker');
+  await num(res.locator('[data-dm="res-max"]'), 20);
+  assert.equal(await res.locator('[data-dm="res-num"]').count(), 1, 'large pools use a numeric tracker');
   await res.getByTitle('Spend one').click();
   assert.equal((await lastRes()).used, 1);
   await res.getByTitle('Restore one').click();
   assert.equal((await lastRes()).used, 0);
-  await num(res.locator('.res-num__avail'), 5);
+  await num(res.locator('[data-dm="res-num-avail"]'), 5);
   assert.equal((await lastRes()).used, 15, 'typing what is left');
-  await res.locator('.res-remove-btn').click();
+  await res.locator('[data-dm="res-remove"]').click();
   assert.equal((await char(id.Dain)).resources.length, resBefore, 'resource removed');
 
   // ════ 13. Spells ════
@@ -545,53 +546,55 @@ await runCheck('dm-sheet', async ({ page }) => {
   await row('Oaf Wizard').locator('[data-dm="conc"]').waitFor();
   oaf = await char(id.Oaf);
   const conBonus = H.abilityMod(oaf.abilities.con) + (oaf.saveProficiencies.includes('con') ? H.profBonus(oaf.level) : 0) + H.auraOfProtectionBonus(oaf);
-  const conc = S.locator('.conc-modal');
-  const damage = async (n) => { await S.locator('.hp-custom__input').fill(String(n)); await S.locator('.hp-custom__btn--dmg').click(); };
+  const conc = page.locator('[data-dm="conc-check"]');
+  const damage = async (n) => { await S.locator('[data-dm="hp-amount"]').fill(String(n)); await S.locator('[data-dm="hp-damage"]').click(); };
   const invis = async () => (await sp('Invisibility'))[0].active;
-  await num(S.locator('.hp-display__value--temp'), 30);
+  await num(S.locator('[data-dm="hp-temp"]'), 30);
+  await tab('Stats'); // the dialog shots show the sheet's own tab behind them
   await damage(24);
   await conc.waitFor();
-  assert.equal(await conc.locator('.conc-modal__spell-name').textContent(), 'Invisibility');
-  assert.equal(await conc.locator('.conc-modal__dmg-value').textContent(), '24');
-  assert.equal(await conc.locator('.conc-modal__dc-value').textContent(), '12', 'DC is half the damage');
-  assert.match(await conc.locator('.conc-modal__footer').textContent(), new RegExp(`CON Save \\${signed(conBonus)} vs DC 12`));
+  assert.equal(await conc.locator('[data-dm="conc-spell"]').textContent(), 'Invisibility');
+  assert.equal(await conc.locator('[data-dm="conc-damage"]').textContent(), '24');
+  assert.equal(await conc.locator('[data-dm="conc-dc"]').textContent(), '12', 'DC is half the damage');
+  assert.match(await conc.locator('[data-dm="conc-summary"]').textContent(), new RegExp(`CON Save \\${signed(conBonus)} vs DC 12`));
   await shot('concentration');
-  await conc.locator('.conc-modal__btn--keep').click();
+  await conc.locator('[data-dm="conc-keep"]').click();
   await conc.waitFor({ state: 'detached' });
   assert.equal(await invis(), true, 'Keep (DM override) keeps the spell');
   assert.deepEqual((await char(id.Oaf)).hp, { current: oaf.hp.current, max: oaf.hp.max, temp: 6 });
   // Failed roll → End Spell
   await damage(4);
   await conc.waitFor();
-  assert.equal(await conc.locator('.conc-modal__dc-value').textContent(), '10', 'DC at least 10');
+  assert.equal(await conc.locator('[data-dm="conc-dc"]').textContent(), '10', 'DC at least 10');
   await nextRolls([4]); // d20 = 5
-  await conc.locator('.conc-modal__btn--roll').click();
-  await conc.locator('.conc-modal__result-area').waitFor();
-  assert.equal(await conc.locator('.conc-modal__eq-raw').textContent(), '5');
-  assert.equal(await conc.locator('.conc-modal__eq-total').textContent(), String(5 + conBonus));
-  assert.equal(await conc.locator('.conc-modal__verdict').textContent(), 'Concentration Lost');
+  await conc.locator('[data-dm="conc-roll"]').click();
+  await conc.locator('[data-dm="conc-result"]').waitFor();
+  assert.equal(await conc.locator('[data-dm="conc-raw"]').textContent(), '5');
+  assert.equal(await conc.locator('[data-dm="conc-total"]').textContent(), String(5 + conBonus));
+  assert.equal(await conc.locator('[data-dm="conc-verdict"]').textContent(), 'Concentration Lost');
   await shot('concentration-failed');
   await conc.getByRole('button', { name: 'End Spell' }).click();
   await conc.waitFor({ state: 'detached' });
   assert.equal(await invis(), false, 'End Spell ends it');
   await row('Oaf Wizard').locator('[data-dm="conc"]').waitFor({ state: 'detached' });
   // Passed roll → Continue keeps it
+  await tab('Spells');
   await spellRow('Invisibility').locator('.spell-cast-btn').click();
   await damage(2);
   await conc.waitFor();
   await nextRolls([14]); // d20 = 15
-  await conc.locator('.conc-modal__btn--roll').click();
-  await conc.locator('.conc-modal__result-area').waitFor();
-  assert.equal(await conc.locator('.conc-modal__eq-total').textContent(), String(15 + conBonus));
-  assert.equal(await conc.locator('.conc-modal__verdict').textContent(), 'Concentration Maintained');
+  await conc.locator('[data-dm="conc-roll"]').click();
+  await conc.locator('[data-dm="conc-result"]').waitFor();
+  assert.equal(await conc.locator('[data-dm="conc-total"]').textContent(), String(15 + conBonus));
+  assert.equal(await conc.locator('[data-dm="conc-verdict"]').textContent(), 'Concentration Maintained');
   await conc.getByRole('button', { name: 'Continue' }).click();
   assert.equal(await invis(), true, 'a passed save keeps the spell');
   // Break (override) → ends it
   await damage(1);
   await conc.waitFor();
-  await conc.locator('.conc-modal__btn--break').click();
+  await conc.locator('[data-dm="conc-break"]').click();
   assert.equal(await invis(), false, 'Break ends concentration');
-  assert.equal(await page.locator('.conc-modal').count(), 0);
+  assert.equal(await page.locator('[data-dm="conc-check"]').count(), 0);
   // Restore the spent slots
   while (await slotRow(2).locator('.spell-pip--used').count()) await slotRow(2).locator('.spell-pip--used').first().click();
 
@@ -599,27 +602,27 @@ await runCheck('dm-sheet', async ({ page }) => {
   await openSheet('Jarmold Grease');
   await tab('Character');
   await num(field('Level').locator('input'), 6);
-  assert.equal(await field('Prof.').locator('.field__computed').textContent(), '+3');
+  assert.equal(await field('Proficiency').locator('[data-dm="prof-bonus"]').textContent(), '+3');
   await tab('Stats');
   let jar = await char(id.Jarmold);
   const aura = H.auraOfProtectionBonus(jar);
   assert.equal(aura, 2, 'level 6 paladin, CHA 14');
-  assert.match(await S.locator('.aura-banner').textContent(), /Aura of Protection: \+2 to all saving throws/);
-  const col = (k) => S.locator('.attr-col').nth(ABILITIES.indexOf(k));
+  assert.match(await S.locator('[data-dm="aura"]').textContent(), /Aura of Protection: \+2 to all saving throws/);
+  const col = (k) => S.locator(`[data-dm="ability"][data-ability="${k}"]`);
   async function checkStats(c) {
     const pb = H.profBonus(c.level);
     const auraB = H.auraOfProtectionBonus(c);
     for (const k of ABILITIES) {
       const eff = H.applyModifiers(c.abilities[k], c.inventory, `abilities.${k}`);
       const mod = H.abilityMod(eff);
-      assert.equal(await col(k).locator('.ability-card__score').inputValue(), String(c.abilities[k]), `${k} score`);
-      assert.equal(await col(k).locator('.ability-card__mod').textContent(), signed(mod), `${k} modifier`);
+      assert.equal(await col(k).locator('[data-dm="ability-score"]').inputValue(), String(c.abilities[k]), `${k} score`);
+      assert.equal(await col(k).locator('[data-dm="ability-mod"]').textContent(), signed(mod), `${k} modifier`);
       const save = mod + (c.saveProficiencies.includes(k) ? pb : 0) + auraB;
-      assert.equal(await col(k).locator('.attr-check-row--save .attr-check-row__bonus').textContent(), signed(save), `${k} save`);
+      assert.equal(await col(k).locator('[data-dm="save"] [data-dm="check-bonus"]').textContent(), signed(save), `${k} save`);
     }
-    const skillRows = S.locator('.attr-check-row:not(.attr-check-row--save)');
+    const skillRows = S.locator('[data-dm="skill"]');
     assert.equal(await skillRows.count(), 18, '18 skills');
-    const shown = Object.fromEntries(await skillRows.evaluateAll((els) => els.map((e) => [e.querySelector('.attr-check-row__name').textContent, e.querySelector('.attr-check-row__bonus').textContent])));
+    const shown = Object.fromEntries(await skillRows.evaluateAll((els) => els.map((e) => [e.querySelector('[data-dm="check-name"]').textContent, e.querySelector('[data-dm="check-bonus"]').textContent])));
     for (const [key, [label, ab]] of Object.entries(SKILLS)) {
       const mod = H.abilityMod(H.applyModifiers(c.abilities[ab], c.inventory, `abilities.${ab}`));
       assert.equal(shown[label], signed(mod + H.skillProfMult(c, key) * pb), `${label} bonus`);
@@ -628,18 +631,18 @@ await runCheck('dm-sheet', async ({ page }) => {
   await checkStats(jar);
   await shot('stats');
   // Save proficiency, ability score edits (CON changes max HP by level × Δmod)
-  await col('str').locator('.attr-check-row--save').click();
+  await col('str').locator('[data-dm="save"]').click();
   jar = await char(id.Jarmold);
   assert.deepEqual(jar.saveProficiencies, ['str']);
-  assert.equal(await col('str').locator('.attr-check-row--save .attr-check-row__bonus').textContent(), signed(3 + 3 + 2), 'STR save: mod + prof + aura');
-  await num(col('dex').locator('.ability-card__score'), 14);
+  assert.equal(await col('str').locator('[data-dm="save"] [data-dm="check-bonus"]').textContent(), signed(3 + 3 + 2), 'STR save: mod + prof + aura');
+  await num(col('dex').locator('[data-dm="ability-score"]'), 14);
   const hpBefore = jar.hp;
-  await num(col('con').locator('.ability-card__score'), 16);
+  await num(col('con').locator('[data-dm="ability-score"]'), 16);
   jar = await char(id.Jarmold);
   assert.equal(jar.abilities.dex, 14);
   assert.equal(jar.abilities.con, 16);
   assert.deepEqual([jar.hp.max, jar.hp.current], [hpBefore.max + 6, hpBefore.current + 6], 'CON +1 mod adds level × 1 HP');
-  const athletics = S.locator('.attr-check-row', { has: page.locator('.attr-check-row__name', { hasText: exact('Athletics') }) });
+  const athletics = S.locator('[data-dm="skill"]', { has: page.locator('[data-dm="check-name"]', { hasText: exact('Athletics') }) });
   await athletics.click();
   assert.deepEqual((await char(id.Jarmold)).skillProficiencies, ['athletics']);
   await athletics.click();
@@ -649,41 +652,41 @@ await runCheck('dm-sheet', async ({ page }) => {
   await checkStats(await char(id.Jarmold));
 
   // ════ 7. Death saving throws at 0 HP ════
-  const death = S.locator('.death-modal');
-  const pips = async () => [await death.locator('.death-pip--success.death-pip--filled').count(), await death.locator('.death-pip--failure.death-pip--filled').count()];
+  const death = page.locator('[data-dm="death-save"]');
+  const pips = async () => [await death.locator('[data-dm="death-pip"][data-kind="success"][data-filled="true"]').count(), await death.locator('[data-dm="death-pip"][data-kind="failure"][data-filled="true"]').count()];
   const saves = async () => { const c = await char(id.Jarmold); return [c.deathSaves.successes, c.deathSaves.failures]; };
-  const quickJ = (label) => S.locator('.hp-quick-btn', { hasText: exact(label) });
+  const quickJ = (label) => S.locator(`[data-dm="hp-quick"][data-amount="${Number(label)}"]`);
   const deathRoll = async (v, result = true) => {
     await nextRolls([v]);
-    await death.locator('.death-modal__btn--roll').click();
-    if (result) await death.locator('.death-modal__result-area').waitFor();
+    await death.locator('[data-dm="death-roll"]').click();
+    if (result) await death.locator('[data-dm="death-result"]').waitFor();
   };
-  await num(S.locator('.hp-display__value--current'), 1);
+  await num(S.locator('[data-dm="hp-current"]'), 1);
   await quickJ('-1').click();
   await death.waitFor();
-  assert.equal(await death.locator('.death-modal__title').textContent(), 'Death Saving Throws');
+  assert.equal(await death.getByRole('heading').textContent(), 'Death Saving Throws');
   await shot('death-save');
-  await death.locator('.death-modal__btn--success').click();
-  await death.locator('.death-modal__btn--failure').click();
+  await death.locator('[data-dm="death-success"]').click();
+  await death.locator('[data-dm="death-failure"]').click();
   assert.deepEqual(await saves(), [1, 1], 'DM override: success and failure');
   assert.deepEqual(await pips(), [1, 1]);
   await deathRoll(14); // 15: success
-  assert.equal(await death.locator('.death-modal__result-num').textContent(), '15');
-  assert.match(await death.locator('.death-modal__verdict').textContent(), /Success/);
+  assert.equal(await death.locator('[data-dm="death-result-num"]').textContent(), '15');
+  assert.match(await death.locator('[data-dm="death-verdict"]').textContent(), /Success/);
   assert.deepEqual(await saves(), [2, 1]);
-  await death.locator('.death-modal__continue-btn').click();
+  await death.locator('[data-dm="death-continue"]').click();
   await deathRoll(2); // 3: failure
-  assert.match(await death.locator('.death-modal__verdict').textContent(), /Failure/);
+  assert.match(await death.locator('[data-dm="death-verdict"]').textContent(), /Failure/);
   assert.deepEqual(await saves(), [2, 2]);
-  await death.locator('.death-modal__continue-btn').click();
-  await death.locator('.death-modal__close').click();
+  await death.locator('[data-dm="death-continue"]').click();
+  await death.getByRole('button', { name: 'Close', exact: true }).click();
   await death.waitFor({ state: 'detached' });
   assert.deepEqual(await saves(), [2, 2], 'dismiss keeps the tally');
   await closeSheet();
   await openSheet('Jarmold Grease');
   await death.waitFor();
   assert.deepEqual(await pips(), [2, 2], 'the modal comes back with the sheet');
-  await death.locator('.death-modal__btn--success').click();
+  await death.locator('[data-dm="death-success"]').click();
   await death.waitFor({ state: 'detached' });
   jar = await char(id.Jarmold);
   assert.deepEqual([jar.hp.current, jar.deathSaves], [1, { successes: 0, failures: 0 }], 'third success stabilises at 1 HP and resets the saves');
@@ -697,8 +700,8 @@ await runCheck('dm-sheet', async ({ page }) => {
   // Healing resets the saves
   await quickJ('-1').click();
   await death.waitFor();
-  await death.locator('.death-modal__btn--failure').click();
-  await death.locator('.death-modal__close').click();
+  await death.locator('[data-dm="death-failure"]').click();
+  await death.getByRole('button', { name: 'Close', exact: true }).click();
   await quickJ('+5').click();
   jar = await char(id.Jarmold);
   assert.deepEqual([jar.hp.current, jar.deathSaves], [5, { successes: 0, failures: 0 }], 'healing resets death saves');
@@ -707,17 +710,17 @@ await runCheck('dm-sheet', async ({ page }) => {
   await quickJ('-10').click();
   await death.waitFor();
   await deathRoll(0);
-  assert.match(await death.locator('.death-modal__verdict').textContent(), /Natural 1/);
+  assert.match(await death.locator('[data-dm="death-verdict"]').textContent(), /Natural 1/);
   assert.deepEqual(await saves(), [0, 2], 'natural 1: two failures');
-  await death.locator('.death-modal__continue-btn').click();
-  await death.locator('.death-modal__btn--failure').click();
+  await death.locator('[data-dm="death-continue"]').click();
+  await death.locator('[data-dm="death-failure"]').click();
   assert.equal((await char(id.Jarmold)).dead, true, 'three failures: dead');
 
   // ════ 9. Dead overlay with Resurrect ════
-  const overlay = S.locator('.dead-overlay');
+  const overlay = S.locator('[data-dm="dead-overlay"]');
   await overlay.waitFor();
   assert.equal(await death.count(), 0);
-  assert.equal(await overlay.locator('.dead-overlay__name').textContent(), 'Jarmold Grease');
+  assert.equal(await overlay.locator('[data-dm="dead-name"]').textContent(), 'Jarmold Grease');
   await row('Jarmold Grease').locator('[data-dm="dead"]').waitFor();
   assert.equal(await row('Jarmold Grease').locator('[data-dm="hp"]').textContent(), 'Dead');
   await page.waitForTimeout(1200); // tagline and button fade in
@@ -730,19 +733,19 @@ await runCheck('dm-sheet', async ({ page }) => {
   // ════ 10 (cont.). Expertise; 12. Sneak attack (Keswick, a rogue) ════
   await openSheet('Keswick Featherfinger');
   await tab('Stats');
-  const stealth = S.locator('.attr-check-row', { has: page.locator('.attr-check-row__name', { hasText: exact('Stealth') }) });
+  const stealth = S.locator('[data-dm="skill"]', { has: page.locator('[data-dm="check-name"]', { hasText: exact('Stealth') }) });
   let kes = await char(id.Keswick);
   const dexMod = H.abilityMod(kes.abilities.dex);
-  assert.equal(await stealth.locator('.attr-check-row__bonus').textContent(), signed(dexMod + 2));
+  assert.equal(await stealth.locator('[data-dm="check-bonus"]').textContent(), signed(dexMod + 2));
   await stealth.click();
   kes = await char(id.Keswick);
   assert.ok(kes.skillExpertise.includes('stealth'), 'proficient → expertise');
-  assert.equal(await stealth.locator('.attr-check-row__bonus').textContent(), signed(dexMod + 4), 'expertise doubles proficiency');
-  assert.match(await stealth.getAttribute('class'), /--expert/);
+  assert.equal(await stealth.locator('[data-dm="check-bonus"]').textContent(), signed(dexMod + 4), 'expertise doubles proficiency');
+  assert.equal(await stealth.getAttribute('data-prof'), '2');
   await stealth.click();
   kes = await char(id.Keswick);
   assert.ok(!kes.skillExpertise.includes('stealth') && !kes.skillProficiencies.includes('stealth'), 'expertise → none');
-  assert.equal(await stealth.locator('.attr-check-row__bonus').textContent(), signed(dexMod));
+  assert.equal(await stealth.locator('[data-dm="check-bonus"]').textContent(), signed(dexMod));
   await stealth.click();
   await checkStats(await char(id.Keswick));
   await tab('Combat');
@@ -761,7 +764,7 @@ await runCheck('dm-sheet', async ({ page }) => {
     const c = await char(id.Brick);
     assert.equal(H.calcEffectiveAC(c), expected, msg);
     if (await S.locator('.defense-formula').count()) assert.equal(await S.locator('.defense-formula__total').textContent(), String(expected), `${msg} (Combat tab)`);
-    assert.equal(await S.locator('.ac-shield__number').textContent(), String(expected), `${msg} (header)`);
+    assert.equal(await S.locator('[data-dm="sheet-ac"]').textContent(), String(expected), `${msg} (header)`);
     assert.equal(await row('Brick Thicketopper').locator('[data-dm="ac"]').textContent(), `AC ${expected}`, `${msg} (party strip)`);
   };
   const armour = (t) => S.locator('.armor-type-btn', { hasText: t }).click();
@@ -782,7 +785,7 @@ await runCheck('dm-sheet', async ({ page }) => {
   await num(S.locator('.shield-bonus-input'), 3);
   await acNow(21, 'shield +3');
   await tab('Character');
-  await S.locator('.fighting-style-card', { hasText: 'Defense' }).click();
+  await S.locator('[data-dm="fighting-style"]', { hasText: 'Defense' }).click();
   assert.deepEqual((await char(id.Brick)).fightingStyles, ['archery', 'defense']);
   await tab('Combat');
   await acNow(22, 'defense style +1 in armour');
@@ -825,8 +828,8 @@ await runCheck('dm-sheet', async ({ page }) => {
   assert.match(await wcard('Longsword').locator('.weapon-card__formula').textContent(), /two-handed/);
   // Great Weapon Fighting and Two-Weapon Fighting (Character tab)
   await tab('Character');
-  await S.locator('.fighting-style-card', { hasText: 'Great Weapon' }).click();
-  await S.locator('.fighting-style-card', { hasText: 'Two-Weapon' }).click();
+  await S.locator('[data-dm="fighting-style"]', { hasText: 'Great Weapon' }).click();
+  await S.locator('[data-dm="fighting-style"]', { hasText: 'Two-Weapon' }).click();
   await tab('Combat');
   const gwf = (n) => wcard(n).locator('.weapon-tag--gwf').count();
   assert.equal(await gwf('Greatsword'), 1, 'GWF on a two-handed weapon');
@@ -883,7 +886,7 @@ await runCheck('dm-sheet', async ({ page }) => {
   await tab('Inventory');
   await num(S.locator('.gold-tracker__input'), 250);
   assert.equal((await char(id.Brick)).gold.gp, 250, 'gold held');
-  await eventually(async () => assert.equal(await S.locator('.gold-coin__value').inputValue(), '250', 'header gold follows'));
+  await eventually(async () => assert.equal(await S.locator('[data-dm="sheet-gold"] input').inputValue(), '250', 'header gold follows'));
   await S.locator('.inv-add-input').fill('Ring of Warding');
   await S.locator('.inv-add-input').press('Enter');
   const item = async (n = 'Ring of Warding') => (await char(id.Brick)).inventory.find((i) => i.name === n);
@@ -929,8 +932,8 @@ await runCheck('dm-sheet', async ({ page }) => {
   assert.deepEqual(await irow().locator('.inv-mod-badge').allTextContents(), ['+1 AC', '=15 AC', '=19 STR']);
   await shot('inventory');
   await tab('Stats');
-  assert.equal(await col('str').locator('.ability-card__effective').textContent(), '19', 'STR set by the item');
-  assert.equal(await col('str').locator('.ability-card__mod').textContent(), '+4');
+  assert.equal(await col('str').locator('[data-dm="ability-effective"]').textContent(), '19', 'STR set by the item');
+  assert.equal(await col('str').locator('[data-dm="ability-mod"]').textContent(), '+4');
   await checkStats(await char(id.Brick));
   await tab('Inventory');
   await irow().locator('.inv-row__name-btn').click(); // reopen the edit panel
@@ -965,19 +968,19 @@ await runCheck('dm-sheet', async ({ page }) => {
   await field('Race').locator('input').fill('Human');
   await num(field('Level').locator('input'), 5);
   await field('Background').locator('input').fill('Soldier');
-  assert.equal(await field('Prof.').locator('.field__computed').textContent(), '+3');
-  await S.locator('.char-name-input').fill('Testy');
-  await S.locator('.fighting-style-card', { hasText: 'Dueling' }).click();
+  assert.equal(await field('Proficiency').locator('[data-dm="prof-bonus"]').textContent(), '+3');
+  await S.locator('[data-dm="sheet-name"]').fill('Testy');
+  await S.locator('[data-dm="fighting-style"]', { hasText: 'Dueling' }).click();
   n = await fresh();
   assert.deepEqual([n.name, n.subclass, n.race, n.level, n.background, n.fightingStyles], ['Testy', 'Champion', 'Human', 5, 'Soldier', ['dueling']]);
-  assert.match(await S.locator('.fighting-style-card--active').textContent(), /Dueling/);
-  assert.equal(await S.locator('.char-header__tagline').textContent(), 'Level 5 · Human · Fighter — Champion');
+  assert.match(await S.locator('[data-dm="fighting-style"][aria-pressed="true"]').textContent(), /Dueling/);
+  assert.equal(await S.locator('[data-dm="sheet-tagline"]').textContent(), 'Level 5 · Human · Fighter — Champion');
   await field('Class').locator('select').selectOption('Rogue');
   n = await fresh();
   assert.deepEqual([n.hitDice.type, n.sneakAttack], ['d8', true], 'rogue: d8 and sneak attack');
-  assert.equal(await S.locator('.fighting-styles-section').count(), 0, 'fighting styles are for fighters');
+  assert.equal(await S.locator('[data-dm="fighting-styles"]').count(), 0, 'fighting styles are for fighters');
   await field('Class').locator('select').selectOption('Cleric');
   assert.equal((await fresh()).spellcastingAbility, 'wis', 'class sets the casting ability');
-  assert.equal(await S.locator('.hd-badge__value').textContent(), '5d8');
+  assert.equal(await S.locator('[data-dm="sheet-hd"]').textContent(), '5d8');
   await row('Testy').waitFor();
 });

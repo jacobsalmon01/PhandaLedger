@@ -455,8 +455,8 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   await tokEl(pcTok.id).click({ force: true });
   await page.locator('[data-dm="inspector-elevation"]').fill('10');
   await page.locator('[data-dm="inspector-cond-add"]').click();
-  await page.locator('.cond-pick-row__btn', { hasText: 'Poisoned' }).click();
-  await page.locator('.cond-picker__close').click();
+  await page.locator('[data-dm="cond-row"][data-name="Poisoned"] [data-dm="cond-toggle"]').click();
+  await page.locator('[data-dm="cond-done"]').click();
   await tokEl(gTok.id).click({ force: true });
   await page.locator('[data-dm="inspector-amount"]').fill('99');
   await page.locator('[data-dm="inspector-token"]').getByRole('button', { name: 'Damage' }).click();

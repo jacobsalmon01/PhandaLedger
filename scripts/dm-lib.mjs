@@ -106,7 +106,9 @@ export async function shotBoth(page, name) {
     else await page.evaluate((t) => { document.body.dataset.dmTheme = t; }, theme);
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(OUT, `dm-${name}-${theme}.png`) });
-    if (!process.env.DM_SKIP_CONSISTENCY) await assertConsistent(page, `${name}, ${theme}`);
+    // DM_GUARD_SKIP=<regex>: skip the guard for screenshots another piece of work owns (never in a final run)
+    const skip = process.env.DM_GUARD_SKIP && new RegExp(process.env.DM_GUARD_SKIP).test(name);
+    if (!skip) await assertConsistent(page, `${name}, ${theme}`);
   }
   if (reachable) await group.getByRole('button', { name: original ?? 'clean' }).click();
   else await page.evaluate((t) => { document.body.dataset.dmTheme = t; }, original);

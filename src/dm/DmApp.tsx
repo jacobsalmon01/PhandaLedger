@@ -3,7 +3,7 @@ import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut,
 } from '@/components/ui/command';
 import { useStore } from '../store/useStore';
-import { SpellCompendium } from '../components/SpellCompendium';
+import { SpellCompendium } from './sheet/SpellCompendium';
 import { useDmPrefs, isTyping } from './prefs';
 import { shell, useShell } from './shellState';
 import { baseCommands, keyCommand, type DmCommand } from './commands';

@@ -34,7 +34,7 @@ await runCheck('dm-combat', async ({ page, browser, port }) => {
   // ── Add party: one PC, then all ──
   await page.locator('[data-dm="combat-add"]').click();
   const panel = page.locator('[data-dm="combat-add-panel"]');
-  await panel.getByRole('button', { name: `+ ${state.characters[4].name}` }).click();
+  await panel.getByRole('button', { name: `Add ${state.characters[4].name} to combat` }).click();
   assert.deepEqual(await names(), [state.characters[4].name], 'one PC added');
   await panel.locator('[data-dm="add-all-pcs"]').click();
   assert.equal(await rows.count(), state.characters.length, 'all PCs added, none twice');

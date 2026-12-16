@@ -1,13 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, lazy, Suspense } from 'react';
 import { tokensInBox, toggleId, unionIds, groupShift } from '../utils/tokenGroups';
 import { createPortal } from 'react-dom';
-import {
-  useBattleMapStore,
-  listScenes, saveSceneAs, overwriteScene, renameScene, deleteScene, loadScene,
-  exportSceneLibrary, importSceneLibrary,
-  type SceneSummary,
-} from '../store/useBattleMapStore';
-import { triggerDownload } from '../utils/importExport';
+import { useBattleMapStore } from '../store/useBattleMapStore';
 import { useStore } from '../store/useStore';
 import { useCombatUi } from '../store/useCombatUi';
 import { useMapUiField, setMapUi, setSceneName, resetMapUi, registerMapCommands, type MapMode } from '../store/useMapUi';
@@ -22,6 +16,10 @@ import type { Character } from '../types/character';
 import { npcNameSeries, type InitiativeEntry } from '../types/initiative';
 import { getConditionDef } from '../types/conditions';
 import { uuid } from '../utils/uuid';
+// The DM's map UI (src/dm/map): only rendered when not in player or projector mode
+import { MapEmptyState } from '../dm/map/MapEmptyState';
+import { MoveHud } from '../dm/map/MoveHud';
+import { NPC_TOKEN_COLOR, PC_TOKEN_COLORS } from '../dm/map/constants';
 import { wallSegments, visibilityPolygon, originInWall, polylineSegments, simplifyPolyline, distToSegment, pointInPolygon, type Point as VisPoint, type VisPolyPoint } from '../utils/visibility';
 
 
@@ -61,103 +59,6 @@ function prepCanvas(
   return ctx;
 }
 
-// ── Token color palette ──────────────────────────────────────────────────────
-
-// NPC/custom token colors — includes Crimson (red) to mark enemies
-const TOKEN_COLORS = [
-  { name: 'Cerulean', hex: '#4a6fa5' },
-  { name: 'Crimson',  hex: '#9b3a3a' },
-  { name: 'Emerald',  hex: '#4a7a3a' },
-  { name: 'Amethyst', hex: '#6b4a8a' },
-  { name: 'Amber',    hex: '#b8703a' },
-  { name: 'Teal',     hex: '#3a7a7a' },
-  { name: 'Gold',     hex: '#c8a44e' },
-  { name: 'Silver',   hex: '#8a8a8a' },
-];
-
-// Party character token colors — Crimson excluded so red is reserved for NPCs
-const PC_TOKEN_COLORS = TOKEN_COLORS.filter((c) => c.name !== 'Crimson');
-
-// ── Token size options ────────────────────────────────────────────────────────
-
-const TOKEN_SIZES = [
-  { size: 0.5, label: 'Tiny' },
-  { size: 1,   label: 'Med'  },
-  { size: 2,   label: 'Large' },
-  { size: 3,   label: 'Huge' },
-  { size: 4,   label: 'Garg' },
-];
-
-// ── AoE constants ─────────────────────────────────────────────────────────────
-
-const AOE_COLORS = [
-  { name: 'Flame',   hex: '#e8532e' },
-  { name: 'Frost',   hex: '#4aa0ff' },
-  { name: 'Void',    hex: '#c84aff' },
-  { name: 'Venom',   hex: '#4add6e' },
-  { name: 'Radiant', hex: '#ffd040' },
-  { name: 'Storm',   hex: '#40ddff' },
-];
-
-const AOE_SIZES: Record<MapTemplate['type'], number[]> = {
-  circle: [5, 10, 15, 20, 30],
-  cone:   [15, 30, 45, 60],
-  line:   [30, 60, 100],
-  cube:   [5, 10, 15, 20],
-};
-
-const AOE_DEFAULTS: Record<MapTemplate['type'], number> = {
-  circle: 20,
-  cone:   30,
-  line:   60,
-  cube:   15,
-};
-
-// ── Shape icon (tiny preview SVGs for AoE menu) ───────────────────────────────
-
-function ShapeIcon({ type }: { type: MapTemplate['type'] }) {
-  const s = 22;
-  const cx = s / 2, cy = s / 2, r = s * 0.4;
-  switch (type) {
-    case 'circle':
-      return (
-        <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} aria-hidden>
-          <circle cx={cx} cy={cy} r={r} fill="currentColor" fillOpacity={0.3}
-            stroke="currentColor" strokeWidth={1.5} />
-        </svg>
-      );
-    case 'cone': {
-      const tx = cx, ty = cy + r * 0.3;
-      const x1 = cx - r * 0.95, y1 = cy - r * 0.7;
-      const x2 = cx + r * 0.95, y2 = cy - r * 0.7;
-      return (
-        <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} aria-hidden>
-          <path d={`M ${tx} ${ty} L ${x1} ${y1} Q ${cx} ${cy - r} ${x2} ${y2} Z`}
-            fill="currentColor" fillOpacity={0.3} stroke="currentColor" strokeWidth={1.5} />
-        </svg>
-      );
-    }
-    case 'line': {
-      const hw = s * 0.14;
-      return (
-        <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} aria-hidden>
-          <rect x={s * 0.1} y={cy - hw} width={s * 0.8} height={hw * 2}
-            fill="currentColor" fillOpacity={0.3} stroke="currentColor" strokeWidth={1.5} rx={2} />
-        </svg>
-      );
-    }
-    case 'cube': {
-      const hw = r * 0.78;
-      return (
-        <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} aria-hidden>
-          <rect x={cx - hw} y={cy - hw} width={hw * 2} height={hw * 2}
-            fill="currentColor" fillOpacity={0.3} stroke="currentColor" strokeWidth={1.5} />
-        </svg>
-      );
-    }
-  }
-}
-
 /** Compact token label for an NPC entry: "Goblin 3" → "G3", "Dire Wolf 12" → "DW12". */
 function npcTokenLabel(name: string): string {
   const m = name.match(/^(.*?)\s*(\d+)$/);
@@ -165,605 +66,6 @@ function npcTokenLabel(name: string): string {
   const num = m ? m[2] : '';
   const initials = base.split(/\s+/).map((w) => w[0] ?? '').join('').toUpperCase();
   return (initials.slice(0, Math.max(1, Math.min(2, 4 - num.length))) + num) || '?';
-}
-
-// ── Add Token dropdown ────────────────────────────────────────────────────────
-
-function AddTokenMenu({
-  characters,
-  npcEntries,
-  tokens,
-  onAddPartyToken,
-  onAddNpcToken,
-  onAddCustomToken,
-  style,
-}: {
-  characters: Character[];
-  npcEntries: InitiativeEntry[];
-  tokens: MapToken[];
-  onAddPartyToken: (ch: Character) => void;
-  onAddNpcToken: (entry: InitiativeEntry, opts: { hidden: boolean; size: number }) => void;
-  onAddCustomToken: (opts: { label: string; color: string; size: number; count: number; hidden: boolean }) => void;
-  style?: React.CSSProperties;
-}) {
-  const [label, setLabel] = useState('');
-  const [color, setColor] = useState(TOKEN_COLORS[1].hex);
-  const [size, setSize] = useState(1);
-  const [count, setCount] = useState(1);
-  const [hidden, setHidden] = useState(false);
-  // Per-enemy spawn configurator (expanded row)
-  const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
-  const [spawnSize, setSpawnSize] = useState(1);
-  const [spawnHidden, setSpawnHidden] = useState(false);
-
-  const placedCharIds = new Set(
-    tokens.filter((t) => t.characterId).map((t) => t.characterId!),
-  );
-  const placedEntryIds = new Set(
-    tokens.filter((t) => t.initiativeEntryId).map((t) => t.initiativeEntryId!),
-  );
-
-  return (
-    <div className="bm-add-menu" style={style} onClick={(e) => e.stopPropagation()}>
-      <div className="bm-add-menu__scroll">
-      {characters.length > 0 && (
-        <div className="bm-add-menu__section">
-          <div className="bm-add-menu__heading">Party</div>
-          <div className="bm-add-menu__party-list">
-            {characters.map((ch, i) => {
-              const placed = placedCharIds.has(ch.id);
-              return (
-                <button
-                  key={ch.id}
-                  className={`bm-add-menu__party-item${placed ? ' bm-add-menu__party-item--placed' : ''}`}
-                  onClick={() => { if (!placed) onAddPartyToken(ch); }}
-                  disabled={placed}
-                >
-                  <span
-                    className="bm-add-menu__party-initial"
-                    style={{ background: PC_TOKEN_COLORS[i % PC_TOKEN_COLORS.length].hex }}
-                  >
-                    {(ch.name || '?')[0].toUpperCase()}
-                  </span>
-                  <span className="bm-add-menu__party-name">
-                    {ch.name || 'Unnamed'}
-                  </span>
-                  {placed && <span className="bm-add-menu__party-check">{'\u2713'}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {npcEntries.length > 0 && (
-        <div className="bm-add-menu__section">
-          <div className="bm-add-menu__heading">Enemies</div>
-          <div className="bm-add-menu__party-list">
-            {npcEntries.map((entry) => {
-              const placed = placedEntryIds.has(entry.id);
-              const expanded = expandedEntryId === entry.id;
-              return (
-                <div key={entry.id} className={`bm-npc-row${expanded ? ' bm-npc-row--expanded' : ''}`}>
-                  <div className="bm-npc-row__main">
-                    <button
-                      className={`bm-add-menu__party-item${placed ? ' bm-add-menu__party-item--placed' : ''}`}
-                      onClick={() => { if (!placed) onAddNpcToken(entry, { hidden, size: 1 }); }}
-                      disabled={placed}
-                      title={placed ? 'Already on the map' : `Place ${entry.name}${hidden ? ' (hidden from players)' : ''}`}
-                    >
-                      <span
-                        className="bm-add-menu__party-initial"
-                        style={{ background: '#c0392b' }}
-                      >
-                        {(entry.name || '?')[0].toUpperCase()}
-                      </span>
-                      <span className="bm-add-menu__party-name">
-                        {entry.name}
-                        {(entry.maxHp ?? 0) > 0 && (
-                          <span className="bm-add-menu__party-sub"> {entry.hp ?? 0}/{entry.maxHp}</span>
-                        )}
-                      </span>
-                      {placed && <span className="bm-add-menu__party-check">{'✓'}</span>}
-                    </button>
-                    {!placed && (
-                      <button
-                        className={`bm-npc-row__cfg${expanded ? ' bm-npc-row__cfg--open' : ''}`}
-                        title="Spawn options — size and visibility"
-                        onClick={() => {
-                          if (expanded) {
-                            setExpandedEntryId(null);
-                          } else {
-                            setExpandedEntryId(entry.id);
-                            setSpawnSize(1);
-                            setSpawnHidden(hidden);
-                          }
-                        }}
-                      >
-                        <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2.5 4l3 3 3-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                      </button>
-                    )}
-                  </div>
-                  {expanded && !placed && (
-                    <div className="bm-npc-spawn">
-                      <div className="bm-npc-spawn__sizes">
-                        {TOKEN_SIZES.map(({ size: s, label: sizeLabel }) => (
-                          <button
-                            key={s}
-                            className={`bm-add-menu__size-btn${spawnSize === s ? ' bm-add-menu__size-btn--active' : ''}`}
-                            onClick={() => setSpawnSize(s)}
-                          >
-                            {sizeLabel}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="bm-npc-spawn__row">
-                        <button
-                          className={`bm-npc-spawn__hidden${spawnHidden ? ' bm-npc-spawn__hidden--on' : ''}`}
-                          title={spawnHidden ? 'Will spawn hidden from players' : 'Spawn hidden from players'}
-                          onClick={() => setSpawnHidden(!spawnHidden)}
-                        >
-                          <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M1.5 7s2.2-3.8 5.5-3.8S12.5 7 12.5 7s-2.2 3.8-5.5 3.8S1.5 7 1.5 7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.2"/><path d="M2.5 11.5l9-9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
-                          <span>Hidden</span>
-                        </button>
-                        <button
-                          className="bm-npc-spawn__place"
-                          onClick={() => {
-                            onAddNpcToken(entry, { hidden: spawnHidden, size: spawnSize });
-                            setExpandedEntryId(null);
-                          }}
-                        >
-                          Place
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <div className="bm-add-menu__section">
-        <div className="bm-add-menu__heading">Custom</div>
-        <div className="bm-add-menu__custom">
-          <input
-            className="bm-add-menu__input"
-            placeholder={count > 1 ? 'Prefix (e.g. O)' : 'Label...'}
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            maxLength={count > 1 ? 2 : 4}
-          />
-          <div className="bm-add-menu__colors">
-            {TOKEN_COLORS.map((c) => (
-              <button
-                key={c.hex}
-                className={`bm-add-menu__swatch${color === c.hex ? ' bm-add-menu__swatch--active' : ''}`}
-                style={{ backgroundColor: c.hex }}
-                onClick={() => setColor(c.hex)}
-                title={c.name}
-              />
-            ))}
-          </div>
-          <div className="bm-add-menu__size-row">
-            <span className="bm-add-menu__size-label">Size</span>
-            <div className="bm-add-menu__size-btns">
-              {TOKEN_SIZES.map(({ size: s, label }) => (
-                <button
-                  key={s}
-                  className={`bm-add-menu__size-btn${size === s ? ' bm-add-menu__size-btn--active' : ''}`}
-                  onClick={() => setSize(s)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="bm-add-menu__size-row">
-            <span className="bm-add-menu__size-label">Count</span>
-            <div className="bm-add-menu__count-row">
-              <button
-                className="bm-add-menu__count-btn"
-                onClick={() => setCount((c) => Math.max(1, c - 1))}
-                disabled={count <= 1}
-              >
-                −
-              </button>
-              <input
-                type="number"
-                className="bm-add-menu__count"
-                min={1}
-                max={20}
-                value={count}
-                onChange={(e) => setCount(Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 1)))}
-              />
-              <button
-                className="bm-add-menu__count-btn"
-                onClick={() => setCount((c) => Math.min(20, c + 1))}
-                disabled={count >= 20}
-              >
-                +
-              </button>
-              {count > 1 && (
-                <span className="bm-add-menu__count-hint">
-                  → {(label || '?').toUpperCase().slice(0, 2)}1…{(label || '?').toUpperCase().slice(0, 2)}{count}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-      </div>
-      <label className="bm-add-menu__hidden-toggle">
-        <input
-          type="checkbox"
-          checked={hidden}
-          onChange={(e) => setHidden(e.target.checked)}
-        />
-        <span>Hidden from players</span>
-      </label>
-      <button
-        className="bm-add-menu__place-btn"
-        onClick={() => {
-          onAddCustomToken({ label: label || '?', color, size, count, hidden });
-          setLabel('');
-        }}
-      >
-        {count > 1 ? `Place ${count} Tokens` : 'Place Token'}
-      </button>
-    </div>
-  );
-}
-
-// ── Add AoE menu ──────────────────────────────────────────────────────────────
-
-function AddAoeMenu({
-  onAdd,
-  style,
-}: {
-  onAdd: (opts: { type: MapTemplate['type']; size: number; color: string }) => void;
-  style?: React.CSSProperties;
-}) {
-  const [type, setType] = useState<MapTemplate['type']>('circle');
-  const [size, setSize] = useState(AOE_DEFAULTS.circle);
-  const [sizeInput, setSizeInput] = useState(String(AOE_DEFAULTS.circle));
-  const [color, setColor] = useState(AOE_COLORS[0].hex);
-
-  function handleTypeChange(t: MapTemplate['type']) {
-    setType(t);
-    const def = AOE_DEFAULTS[t];
-    setSize(def);
-    setSizeInput(String(def));
-  }
-
-  function handlePresetSize(ft: number) {
-    setSize(ft);
-    setSizeInput(String(ft));
-  }
-
-  function commitSizeInput() {
-    const parsed = parseFloat(sizeInput);
-    if (!isNaN(parsed) && parsed > 0) {
-      setSize(parsed);
-      setSizeInput(String(parsed));
-    } else {
-      setSizeInput(String(size));
-    }
-  }
-
-  return (
-    <div className="bm-add-menu" style={style} onClick={(e) => e.stopPropagation()}>
-      <div className="bm-add-menu__section">
-        <div className="bm-add-menu__heading">Shape</div>
-        <div className="bm-add-menu__shape-icons">
-          {(['circle', 'cone', 'line', 'cube'] as MapTemplate['type'][]).map((t) => (
-            <button
-              key={t}
-              className={`bm-add-menu__shape-icon${type === t ? ' bm-add-menu__shape-icon--active' : ''}`}
-              onClick={() => handleTypeChange(t)}
-              title={t.charAt(0).toUpperCase() + t.slice(1)}
-            >
-              <ShapeIcon type={t} />
-              <span>{t}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="bm-add-menu__section">
-        <div className="bm-add-menu__heading">Size</div>
-        <div className="bm-add-menu__ft-row">
-          {AOE_SIZES[type].map((ft) => (
-            <button
-              key={ft}
-              className={`bm-add-menu__ft-btn${size === ft ? ' bm-add-menu__ft-btn--active' : ''}`}
-              onClick={() => handlePresetSize(ft)}
-            >
-              {ft}
-            </button>
-          ))}
-          <input
-            className="bm-add-menu__ft-input"
-            type="number"
-            min="1"
-            step="0.5"
-            value={sizeInput}
-            onChange={(e) => setSizeInput(e.target.value)}
-            onBlur={commitSizeInput}
-            onKeyDown={(e) => { if (e.key === 'Enter') { commitSizeInput(); (e.target as HTMLInputElement).blur(); } }}
-          />
-          <span className="bm-add-menu__ft-unit">ft</span>
-        </div>
-      </div>
-
-      <div className="bm-add-menu__section">
-        <div className="bm-add-menu__heading">Color</div>
-        <div className="bm-add-menu__colors">
-          {AOE_COLORS.map((c) => (
-            <button
-              key={c.hex}
-              className={`bm-add-menu__swatch${color === c.hex ? ' bm-add-menu__swatch--active' : ''}`}
-              style={{ backgroundColor: c.hex }}
-              onClick={() => setColor(c.hex)}
-              title={c.name}
-            />
-          ))}
-        </div>
-      </div>
-
-      <button
-        className="bm-add-menu__place-btn"
-        onClick={() => onAdd({ type, size, color })}
-      >
-        Place Template
-      </button>
-    </div>
-  );
-}
-
-// ── Scene library menu ────────────────────────────────────────────────────────
-
-function SceneMenu({
-  hasMap,
-  npcEntries,
-  onLoadRequest,
-  style,
-}: {
-  hasMap: boolean;
-  npcEntries: InitiativeEntry[];
-  onLoadRequest: (scene: SceneSummary) => void;
-  style?: React.CSSProperties;
-}) {
-  const [scenes, setScenes] = useState<SceneSummary[] | null>(null);
-  const [newName, setNewName] = useState('');
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameVal, setRenameVal] = useState('');
-  const [armed, setArmed] = useState<{ id: string; action: 'delete' | 'overwrite' } | null>(null);
-  const [savedFlash, setSavedFlash] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [ioStatus, setIoStatus] = useState<string | null>(null);
-  const importFileRef = useRef<HTMLInputElement>(null);
-
-  // Clear the "✓ Saved" flash after a moment
-  useEffect(() => {
-    if (!savedFlash) return;
-    const t = setTimeout(() => setSavedFlash(null), 1800);
-    return () => clearTimeout(t);
-  }, [savedFlash]);
-
-  useEffect(() => {
-    if (!ioStatus) return;
-    const t = setTimeout(() => setIoStatus(null), 3000);
-    return () => clearTimeout(t);
-  }, [ioStatus]);
-
-  async function handleExportLibrary() {
-    const lib = await exportSceneLibrary();
-    if (!lib || lib.scenes.length === 0) {
-      setIoStatus('Nothing to export');
-      return;
-    }
-    const date = new Date().toISOString().slice(0, 10);
-    triggerDownload(`phandaLedger-scenes-${date}.json`, lib);
-    setIoStatus(`${lib.scenes.length} exported`);
-  }
-
-  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const parsed: unknown = JSON.parse(await file.text());
-      const n = await importSceneLibrary(parsed);
-      if (n < 0) {
-        setIoStatus('Not a scene file');
-      } else {
-        setIoStatus(`${n} imported`);
-        refresh();
-      }
-    } catch {
-      setIoStatus('Not a scene file');
-    }
-  }
-
-  function refresh() {
-    listScenes().then(setScenes);
-  }
-  useEffect(refresh, []);
-
-  // Two-step destructive buttons disarm after a moment
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(null), 2500);
-    return () => clearTimeout(t);
-  }, [armed]);
-
-  async function handleSaveAs() {
-    const name = newName.trim();
-    if (!name || !hasMap || busy) return;
-    setBusy(true);
-    if (await saveSceneAs(name, npcEntries)) setSceneName(name);
-    setNewName('');
-    refresh();
-    setBusy(false);
-  }
-
-  async function commitRename(id: string) {
-    const name = renameVal.trim();
-    if (name) await renameScene(id, name);
-    setRenamingId(null);
-    refresh();
-  }
-
-  function fmtDate(ts: number) {
-    return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  }
-
-  return (
-    <div className="bm-add-menu bm-scene-menu" style={style} onClick={(e) => e.stopPropagation()}>
-      <div className="bm-add-menu__scroll">
-        <div className="bm-add-menu__section">
-          <div className="bm-add-menu__heading">Saved Scenes</div>
-          {scenes === null ? (
-            <div className="bm-scene-empty">Loading{'…'}</div>
-          ) : scenes.length === 0 ? (
-            <div className="bm-scene-empty">
-              No scenes yet. Set up a map — tokens, fog, lighting — and save it below to swap floors instantly later.
-            </div>
-          ) : (
-            <div className="bm-scene-list">
-              {scenes.map((s) => renamingId === s.id ? (
-                <div key={s.id} className="bm-scene-row bm-scene-row--renaming">
-                  <input
-                    className="bm-add-menu__input"
-                    value={renameVal}
-                    autoFocus
-                    maxLength={40}
-                    onChange={(e) => setRenameVal(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitRename(s.id);
-                      if (e.key === 'Escape') setRenamingId(null);
-                    }}
-                  />
-                  <button className="bm-scene-row__btn" title="Save name" onClick={() => commitRename(s.id)}>
-                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2.5 7l3 3 5-6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                  </button>
-                </div>
-              ) : (
-                <div key={s.id} className="bm-scene-row" onClick={() => onLoadRequest(s)} title={`Load "${s.name}"`}>
-                  <div className="bm-scene-row__info">
-                    <span className="bm-scene-row__name">{s.name}</span>
-                    <span className="bm-scene-row__meta">
-                      {s.tokenCount} token{s.tokenCount === 1 ? '' : 's'}
-                      {s.npcCount > 0 && <> {'·'} {s.npcCount} foe{s.npcCount === 1 ? '' : 's'}</>}
-                      {s.has3d && <> {'·'} 3D</>}
-                      {' '}{'·'} {fmtDate(s.savedAt)}
-                    </span>
-                  </div>
-                  <div className="bm-scene-row__actions" onClick={(e) => e.stopPropagation()}>
-                    {savedFlash === s.id ? (
-                      <span className="bm-scene-row__flash">✓ Saved</span>
-                    ) : armed?.id === s.id ? (
-                      <button
-                        className="bm-scene-row__btn bm-scene-row__btn--armed bm-scene-row__btn--confirm"
-                        title={armed.action === 'overwrite'
-                          ? 'Overwrite this scene with the current map and enemy roster'
-                          : 'Permanently delete this scene'}
-                        onClick={async () => {
-                          const action = armed.action;
-                          setArmed(null);
-                          if (action === 'overwrite') {
-                            const ok = await overwriteScene(s.id, npcEntries);
-                            if (ok) { setSavedFlash(s.id); setSceneName(s.name); }
-                          } else {
-                            await deleteScene(s.id);
-                          }
-                          refresh();
-                        }}
-                      >
-                        {armed.action === 'overwrite' ? 'Overwrite?' : 'Delete?'}
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          className="bm-scene-row__btn"
-                          title="Overwrite with current map state"
-                          disabled={!hasMap}
-                          onClick={() => setArmed({ id: s.id, action: 'overwrite' })}
-                        >
-                          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1.5v6M4 5l2.5 2.5L9 5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/><path d="M2 9v1.5a1 1 0 001 1h7a1 1 0 001-1V9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
-                        </button>
-                        <button
-                          className="bm-scene-row__btn"
-                          title="Rename"
-                          onClick={() => { setRenamingId(s.id); setRenameVal(s.name); }}
-                        >
-                          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M8.5 2l2.5 2.5L5 10.5l-3 .5.5-3L8.5 2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/></svg>
-                        </button>
-                        <button
-                          className="bm-scene-row__btn"
-                          title="Delete scene"
-                          onClick={() => setArmed({ id: s.id, action: 'delete' })}
-                        >
-                          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2.5 3.5h8M5 3.5V2.5a1 1 0 011-1h1a1 1 0 011 1v1M4 3.5l.5 7a1 1 0 001 .5h2a1 1 0 001-.5l.5-7" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="bm-scene-io">
-        <button
-          className="bm-scene-io__btn"
-          disabled={!scenes || scenes.length === 0}
-          onClick={handleExportLibrary}
-          title="Download every scene — maps, layouts, and enemy rosters — as one .json for another machine or backup"
-        >
-          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/><path d="M1.5 8.5v1a1 1 0 001 1h7a1 1 0 001-1v-1" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
-          Export
-        </button>
-        <button
-          className="bm-scene-io__btn"
-          onClick={() => importFileRef.current?.click()}
-          title="Import scenes from a .json file — same scenes update, new ones are added"
-        >
-          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 7.5v-6M3.5 4L6 1.5 8.5 4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/><path d="M1.5 8.5v1a1 1 0 001 1h7a1 1 0 001-1v-1" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
-          Import
-        </button>
-        <input
-          ref={importFileRef}
-          type="file"
-          accept="application/json,.json"
-          style={{ display: 'none' }}
-          onChange={handleImportFile}
-        />
-        {ioStatus && <span className="bm-scene-io__status">{ioStatus}</span>}
-      </div>
-      <div className="bm-scene-save">
-        <input
-          className="bm-add-menu__input"
-          placeholder={hasMap ? 'Scene name…' : 'Upload a map first…'}
-          value={newName}
-          maxLength={40}
-          disabled={!hasMap}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') handleSaveAs(); }}
-        />
-      </div>
-      <button
-        className="bm-add-menu__place-btn"
-        disabled={!hasMap || !newName.trim() || busy}
-        onClick={handleSaveAs}
-      >
-        Save Current Scene
-      </button>
-    </div>
-  );
 }
 
 // ── Template SVG shape ────────────────────────────────────────────────────────
@@ -904,15 +206,6 @@ function TemplateShape({
   );
 }
 
-// ── Light source presets ─────────────────────────────────────────────────────
-
-const LIGHT_PRESETS = [
-  { label: 'Torch',    bright: 20, dim: 20 },
-  { label: 'Lantern',  bright: 30, dim: 30 },
-  { label: 'Candle',   bright: 5,  dim: 5  },
-  { label: 'Daylight', bright: 60, dim: 60 },
-];
-
 // ── Torch icon (rustic skeuomorphic light-source marker) ─────────────────────
 
 function TorchIcon({ size = 22 }: { size?: number }) {
@@ -968,232 +261,6 @@ function TorchIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-// ── Lighting panel (unified dropdown) ────────────────────────────────────────
-
-function LightingPanel({
-  tokens,
-  lightingEnabled,
-  ambientLightDefault,
-  lightBrushType,
-  lightBrushSize,
-  lightMaskMode,
-  lightBordersDm,
-  lightBordersPlayer,
-  lightFlicker,
-  onSetLightingEnabled,
-  onSetAmbientLightDefault,
-  onSetBrushType,
-  onSetBrushSize,
-  onSetMaskMode,
-  onSetLightBorders,
-  onAddLightSource,
-  style,
-}: {
-  tokens: MapToken[];
-  lightingEnabled: boolean;
-  ambientLightDefault: AmbientLightLevel;
-  lightBrushType: 'bright' | 'dim' | 'dark' | 'erase';
-  lightBrushSize: number;
-  lightMaskMode: boolean;
-  lightBordersDm: boolean;
-  lightBordersPlayer: boolean;
-  lightFlicker: boolean;
-  onSetLightingEnabled: (v: boolean) => void;
-  onSetAmbientLightDefault: (v: AmbientLightLevel) => void;
-  onSetBrushType: (v: 'bright' | 'dim' | 'dark' | 'erase') => void;
-  onSetBrushSize: (v: number) => void;
-  onSetMaskMode: (v: boolean) => void;
-  onSetLightBorders: (u: { lightBordersDm?: boolean; lightBordersPlayer?: boolean; lightFlicker?: boolean }) => void;
-  onAddLightSource: (opts: { label: string; brightRadius: number; dimRadius: number; attachedTokenId?: string }) => void;
-  style?: React.CSSProperties;
-}) {
-  const [srcLabel, setSrcLabel] = useState('Torch');
-  const [srcBright, setSrcBright] = useState(20);
-  const [srcDim, setSrcDim] = useState(20);
-  const [attachTo, setAttachTo] = useState('');
-
-  const AMBIENT_LEVELS: { value: AmbientLightLevel; label: string; icon: string }[] = [
-    { value: 'bright', label: 'Bright', icon: '\u2600' },
-    { value: 'dim',    label: 'Dim',    icon: '\u263D' },
-    { value: 'dark',   label: 'Dark',   icon: '\u2B24' },
-  ];
-
-  const BRUSH_TYPES: { value: typeof lightBrushType; label: string; desc: string }[] = [
-    { value: 'bright', label: 'Bright', desc: 'Full light' },
-    { value: 'dim',    label: 'Dim',    desc: 'Half light' },
-    { value: 'dark',   label: 'Dark',   desc: 'Darkness' },
-    { value: 'erase',  label: 'Erase',  desc: 'Reset to default' },
-  ];
-
-  return (
-    <div className="bm-add-menu bm-light-panel" style={style} onClick={(e) => e.stopPropagation()}>
-      <div className="bm-add-menu__scroll">
-      {/* ── Enable ── */}
-      <div className="bm-add-menu__section">
-        <label className="bm-light-panel__enable">
-          <input type="checkbox" checked={lightingEnabled} onChange={(e) => onSetLightingEnabled(e.target.checked)} />
-          <span className="bm-light-panel__enable-label">Enable Lighting</span>
-        </label>
-      </div>
-
-      {/* ── Ambient Default ── */}
-      <div className="bm-add-menu__section">
-        <div className="bm-add-menu__heading">Map Default</div>
-        <div className="bm-light-panel__ambient-row">
-          {AMBIENT_LEVELS.map((lvl) => (
-            <button
-              key={lvl.value}
-              className={`bm-light-panel__ambient-btn${ambientLightDefault === lvl.value ? ' bm-light-panel__ambient-btn--active' : ''}`}
-              onClick={() => onSetAmbientLightDefault(lvl.value)}
-            >
-              <span className="bm-light-panel__ambient-icon">{lvl.icon}</span>
-              <span>{lvl.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Paint Brush ── */}
-      <div className="bm-add-menu__section">
-        <div className="bm-add-menu__heading">Paint Brush</div>
-        <div className="bm-light-panel__brush-grid">
-          {BRUSH_TYPES.map((b) => (
-            <button
-              key={b.value}
-              className={`bm-light-panel__brush-btn${lightBrushType === b.value && !lightMaskMode ? ' bm-light-panel__brush-btn--active' : ''}`}
-              onClick={() => { onSetBrushType(b.value); onSetMaskMode(false); }}
-            >
-              <span className="bm-light-panel__brush-name">{b.label}</span>
-              <span className="bm-light-panel__brush-desc">{b.desc}</span>
-            </button>
-          ))}
-        </div>
-        <div className="bm-light-panel__brush-options">
-          <button
-            className={`bm-light-panel__mask-btn${lightMaskMode ? ' bm-light-panel__mask-btn--active' : ''}`}
-            onClick={() => onSetMaskMode(!lightMaskMode)}
-            title="Paint walls that block light sources. Shift+click to remove."
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2" y="2" width="10" height="10" rx="1" stroke="currentColor" strokeWidth="1.3"/><path d="M2 5h10M5 2v10" stroke="currentColor" strokeWidth="1" opacity="0.5"/></svg>
-            <span>Wall Mask</span>
-          </button>
-          <div className="bm-light-panel__size">
-            <span>Size</span>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              step={1}
-              value={lightBrushSize}
-              onChange={(e) => {
-                const v = parseInt(e.target.value, 10);
-                if (!isNaN(v) && v >= 1 && v <= 50) onSetBrushSize(v);
-              }}
-              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-              className="bm-add-menu__ft-input"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* ── Radius outlines ── */}
-      <div className="bm-add-menu__section">
-        <div className="bm-add-menu__heading">Radius Outlines</div>
-        <div className="bm-light-panel__borders">
-          <label className="bm-light-panel__border-toggle" title="Show dashed bright/dim radius circles on your DM view">
-            <input
-              type="checkbox"
-              checked={lightBordersDm}
-              onChange={(e) => onSetLightBorders({ lightBordersDm: e.target.checked })}
-            />
-            <span>DM view</span>
-          </label>
-          <label className="bm-light-panel__border-toggle" title="Show dashed bright/dim radius circles on player devices and the projector">
-            <input
-              type="checkbox"
-              checked={lightBordersPlayer}
-              onChange={(e) => onSetLightBorders({ lightBordersPlayer: e.target.checked })}
-            />
-            <span>Players {'&'} projector</span>
-          </label>
-          <label className="bm-light-panel__border-toggle" title="Animate the torch markers' flames (light radii stay perfectly still)">
-            <input
-              type="checkbox"
-              checked={lightFlicker}
-              onChange={(e) => onSetLightBorders({ lightFlicker: e.target.checked })}
-            />
-            <span>Animated flames</span>
-          </label>
-        </div>
-      </div>
-
-      {/* ── Place Light Source ── */}
-      <div className="bm-add-menu__section">
-        <div className="bm-add-menu__heading">Place Light Source</div>
-        <div className="bm-light-panel__presets">
-          {LIGHT_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              className={`bm-light-panel__preset${srcLabel === p.label && srcBright === p.bright && srcDim === p.dim ? ' bm-light-panel__preset--active' : ''}`}
-              onClick={() => { setSrcLabel(p.label); setSrcBright(p.bright); setSrcDim(p.dim); }}
-            >
-              <span className="bm-light-panel__preset-icon"><TorchIcon size={11} /></span>
-              <span className="bm-light-panel__preset-name">{p.label}</span>
-              <span className="bm-light-panel__preset-radii">{p.bright}/{p.dim} ft</span>
-            </button>
-          ))}
-        </div>
-        <div className="bm-light-panel__custom">
-          <input
-            className="bm-add-menu__input"
-            placeholder="Label..."
-            value={srcLabel}
-            onChange={(e) => setSrcLabel(e.target.value)}
-            maxLength={12}
-          />
-          <div className="bm-light-panel__radii">
-            <label>
-              <span>Bright</span>
-              <input type="number" min={0} max={120} step={5} value={srcBright} onChange={(e) => setSrcBright(parseInt(e.target.value, 10) || 0)} className="bm-add-menu__ft-input" />
-              <span className="bm-light-panel__unit">ft</span>
-            </label>
-            <label>
-              <span>Dim</span>
-              <input type="number" min={0} max={120} step={5} value={srcDim} onChange={(e) => setSrcDim(parseInt(e.target.value, 10) || 0)} className="bm-add-menu__ft-input" />
-              <span className="bm-light-panel__unit">ft</span>
-            </label>
-          </div>
-          {tokens.length > 0 && (
-            <div className="bm-light-panel__attach">
-              <label>Attach to token</label>
-              <select value={attachTo} onChange={(e) => setAttachTo(e.target.value)} className="bm-add-menu__select">
-                <option value="">None</option>
-                {tokens.map((t) => (
-                  <option key={t.id} value={t.id}>{t.label}</option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-      </div>
-      </div>
-      <button
-        className="bm-add-menu__place-btn bm-add-menu__place-btn--amber"
-        onClick={() => {
-          onAddLightSource({
-            label: srcLabel || 'Light',
-            brightRadius: srcBright,
-            dimRadius: srcDim,
-            attachedTokenId: attachTo || undefined,
-          });
-        }}
-      >
-        Place Light Source
-      </button>
-    </div>
-  );
-}
-
 // ── BattleMap component ───────────────────────────────────────────────────────
 
 // Facing picker layout for a token's 3D figure (degrees; -1 = centre gap)
@@ -1207,16 +274,15 @@ export function BattleMap() {
     imgScale,
     setMapImage, addToken, updateToken, moveToken, removeToken, updateTokens,
     addTemplate, updateTemplate, removeTemplate,
-    updateGridConfig, clearMap,
+    clearMap,
     revealFog, coverFog, setPendingMove,
-    setLightingEnabled, setAmbientLightDefault,
     paintAmbientLight, clearAmbientLight,
     addLightSource, moveLightSource, removeLightSource,
     maskLight, unmaskLight,
-    lightBordersDm, lightBordersPlayer, lightFlicker, setLightBorders,
+    lightBordersDm, lightBordersPlayer, lightFlicker,
     wallLines, addWallLine, removeWallLine,
   } = useBattleMapStore();
-  const { characters, initiative, replaceNpcEntries, addInitiativeEntry, selectedId } = useStore();
+  const { characters, initiative, addInitiativeEntry, selectedId } = useStore();
   const { activeId: activeTurnId } = useCombatUi();
 
   // ── Player eye view (3D, from the player's own token) ──
@@ -1246,7 +312,7 @@ export function BattleMap() {
   const [selectBox, setSelectBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const groupSet = useMemo(() => new Set(groupIds), [groupIds]);
   const groupTokens = useMemo(() => tokens.filter((t) => groupSet.has(t.id)), [tokens, groupSet]);
-  const [showAddMenu, setShowAddMenu] = useMapUiField('showAddMenu');
+  const [, setShowAddMenu] = useMapUiField('showAddMenu');
   const [measureMode, setMeasureMode] = useMapUiField('measureMode');
   const [measureStart, setMeasureStart] = useState<{ col: number; row: number } | null>(null);
   const [measureEnd, setMeasureEnd] = useState<{ col: number; row: number } | null>(null);
@@ -1256,7 +322,7 @@ export function BattleMap() {
   const [dragTemplateId, setDragTemplateId] = useState<string | null>(null);
   const [dragTemplateCell, setDragTemplateCell] = useState<{ col: number; row: number } | null>(null);
   const [rotationPreview, setRotationPreview] = useState<{ id: string; angle: number } | null>(null);
-  const [showAoeMenu, setShowAoeMenu] = useMapUiField('showAoeMenu');
+  const [, setShowAoeMenu] = useMapUiField('showAoeMenu');
 
   // ── Fog of war state ──
   const [fogMode, setFogMode] = useMapUiField('fogMode');
@@ -1265,12 +331,12 @@ export function BattleMap() {
 
   // ── Lighting state ──
   const [lightMode, setLightMode] = useMapUiField('lightMode');
-  const [lightBrushSize, setLightBrushSize] = useMapUiField('lightBrushSize');
-  const [lightBrushType, setLightBrushType] = useMapUiField('lightBrushType');
+  const [lightBrushSize] = useMapUiField('lightBrushSize');
+  const [lightBrushType] = useMapUiField('lightBrushType');
   const [lightBrushPreview, setLightBrushPreview] = useState<string[]>([]);
-  const [lightMaskMode, setLightMaskMode] = useMapUiField('lightMaskMode');
-  const [showLightPanel, setShowLightPanel] = useMapUiField('showLightPanel');
-  const [lightPanelAnchor] = useMapUiField('lightPanelAnchor');
+  const [lightMaskMode] = useMapUiField('lightMaskMode');
+  const [, setShowLightPanel] = useMapUiField('showLightPanel');
+  const [, setShowGridPanel] = useMapUiField('showGridPanel');
   const [selectedLightSourceId, setSelectedLightSourceId] = useMapUiField('selectedLightSourceId');
   // Picking a template or light ends the group, like picking a single token does
   useEffect(() => {
@@ -1292,12 +358,6 @@ export function BattleMap() {
   } | null>(null);
   const moveCanvasRef = useRef<HTMLCanvasElement>(null);
 
-  // ── Confirm clear ──
-  const [showClearConfirm, setShowClearConfirm] = useMapUiField('showClearConfirm');
-
-  // ── Grid config panel ──
-  const [showGridPanel, setShowGridPanel] = useMapUiField('showGridPanel');
-  const [gridPanelAnchor] = useMapUiField('gridPanelAnchor');
 
   // ── Projector control (DM side) ──
   const [projectorControlMode, setProjectorControlMode] = useMapUiField('projectorControlMode');
@@ -1313,11 +373,7 @@ export function BattleMap() {
   // ── Refs ──
   const viewportRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [tokenMenuAnchor] = useMapUiField('tokenMenuAnchor');
-  const [aoeMenuAnchor] = useMapUiField('aoeMenuAnchor');
-  const [sceneMenuAnchor, setSceneMenuAnchor] = useMapUiField('sceneMenuAnchor');
-  const [showSceneMenu, setShowSceneMenu] = useMapUiField('showSceneMenu');
-  const [confirmLoadScene, setConfirmLoadScene] = useMapUiField('confirmLoadScene');
+  const [, setShowSceneMenu] = useMapUiField('showSceneMenu');
   // Player-mode tap-to-inspect card (touch devices have no hover tooltips)
   const [inspectTokenId, setInspectTokenId] = useState<string | null>(null);
 
@@ -3073,7 +2129,7 @@ export function BattleMap() {
     const center = viewportCenter();
     addToken({
       label: npcTokenLabel(entry.name),
-      color: '#c0392b',
+      color: NPC_TOKEN_COLOR,
       col: center.col, row: center.row, size: opts.size,
       initiativeEntryId: entry.id,
       hidden: opts.hidden || undefined,
@@ -3139,7 +2195,7 @@ export function BattleMap() {
     setFogMode(mode === 'fog');
     setWallDrawMode(mode === 'walls');
     setLightMode(mode === 'light');
-    setShowLightPanel(mode === 'light');
+    if (mode !== 'light') setShowLightPanel(false);
   }
 
   useEffect(() => {
@@ -3159,6 +2215,13 @@ export function BattleMap() {
         else if (selectedTemplateId) { removeTemplate(selectedTemplateId); setSelectedTemplateId(null); }
       },
       promoteBatchFor,
+      addPartyToken: handleAddPartyToken,
+      addNpcToken: handleAddNpcToken,
+      addCustomTokens: handleAddCustomToken,
+      addTemplate: handleAddTemplate,
+      addLightSource: handleAddLightSource,
+      confirmMove: handleConfirmMove,
+      clearMap: handleClearMap,
       promoteTokens: (toks, name, init, hp) => {
         const base = name.trim() || 'Enemy';
         const names = npcNameSeries(initiative, base, toks.length);
@@ -3296,7 +2359,6 @@ export function BattleMap() {
   // ── Clear map ──
 
   function handleClearMap() {
-    setShowClearConfirm(false);
     clearMap();
     setSceneName(null);
     setImgSize({ w: 0, h: 0 });
@@ -3340,150 +2402,26 @@ export function BattleMap() {
     }
   }
 
-  // ── Lighting and grid panels (shared by both toolbars) ──
-
-  function lightPanelEl(anchor: { top: number; left: number }) {
-    return createPortal(
-                <LightingPanel
-                  tokens={tokens}
-                  lightingEnabled={lightingEnabled}
-                  ambientLightDefault={ambientLightDefault}
-                  lightBrushType={lightBrushType}
-                  lightBrushSize={lightBrushSize}
-                  lightMaskMode={lightMaskMode}
-                  onSetLightingEnabled={setLightingEnabled}
-                  onSetAmbientLightDefault={setAmbientLightDefault}
-                  onSetBrushType={(v) => { setLightBrushType(v); }}
-                  onSetBrushSize={setLightBrushSize}
-                  onSetMaskMode={setLightMaskMode}
-                  lightBordersDm={lightBordersDm}
-                  lightBordersPlayer={lightBordersPlayer}
-                  lightFlicker={lightFlicker}
-                  onSetLightBorders={setLightBorders}
-                  onAddLightSource={handleAddLightSource}
-                  style={{ position: 'fixed', top: anchor.top, left: anchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                />,
-                document.body);
-  }
-
-  function gridPanelEl(anchor: { top: number; left: number }) {
-    return createPortal(
-                <div className="bm-grid-panel" style={{ position: 'fixed', top: anchor.top, left: anchor.left, zIndex: 1100 }} onClick={(e) => e.stopPropagation()}>
-                  <div className="bm-grid-panel__row">
-                    <label className="bm-grid-panel__label">
-                      <input type="checkbox" checked={gridVisible} onChange={(e) => updateGridConfig({ gridVisible: e.target.checked })} />
-                      Show Grid
-                    </label>
-                    <label className="bm-toolbar__color-wrap" title="Grid colour">
-                      <input type="color" className="bm-grid-color" value={gridColor} onChange={(e) => updateGridConfig({ gridColor: e.target.value })} />
-                    </label>
-                  </div>
-                  <div className="bm-grid-panel__row">
-                    <span className="bm-grid-panel__label">Cell Size</span>
-                    <input type="range" className="bm-grid-slider" min={10} max={200} value={gridCellSize} onChange={(e) => updateGridConfig({ gridCellSize: Number(e.target.value) })} />
-                    <span className="bm-grid-panel__val">{gridCellSize}px</span>
-                  </div>
-                  <div className="bm-grid-panel__row">
-                    <span className="bm-grid-panel__label">Offset X</span>
-                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetX: gridOffsetX - 1 })}>{'\u2212'}</button>
-                    <span className="bm-grid-panel__val">{gridOffsetX}</span>
-                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetX: gridOffsetX + 1 })}>+</button>
-                  </div>
-                  <div className="bm-grid-panel__row">
-                    <span className="bm-grid-panel__label">Offset Y</span>
-                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetY: gridOffsetY - 1 })}>{'\u2212'}</button>
-                    <span className="bm-grid-panel__val">{gridOffsetY}</span>
-                    <button className="bm-toolbar__step" onClick={() => updateGridConfig({ gridOffsetY: gridOffsetY + 1 })}>+</button>
-                  </div>
-                </div>,
-                document.body);
-  }
-
-  // ── Load-scene confirm modal (shared by empty and loaded states) ──
-
-  const loadSceneConfirmModal = confirmLoadScene && (
-    <div className="lr-modal-overlay" onClick={() => setConfirmLoadScene(null)}>
-      <div className="lr-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="lr-modal__header">
-          <span className="lr-modal__title">Load Scene</span>
-        </div>
-        <div className="lr-modal__body">
-          <p className="ie-modal-desc">
-            Load {'“'}{confirmLoadScene.name}{'”'}? This replaces the current map, tokens, fog,
-            lighting, and enemy roster on the combat board for you and all players. The party and
-            their board entries are kept. Save the current setup as a scene first if you want to
-            come back to it.
-          </p>
-        </div>
-        <div className="lr-modal__footer">
-          <button className="lr-modal__btn lr-modal__btn--cancel" onClick={() => setConfirmLoadScene(null)}>
-            Cancel
-          </button>
-          <button
-            className="lr-modal__btn lr-modal__btn--confirm"
-            onClick={async () => {
-              const scene = confirmLoadScene;
-              setConfirmLoadScene(null);
-              setShowSceneMenu(false);
-              setSelectedTokenId(null);
-              setSelectedTemplateId(null);
-              setSelectedLightSourceId(null);
-              const result = await loadScene(scene.id);
-              if (result) setSceneName(scene.name);
-              // Swap the board's NPC roster to the scene's combatants so
-              // token links resolve (pre-coupling scenes leave it alone)
-              if (result?.npcInitiative) replaceNpcEntries(result.npcInitiative);
-            }}
-          >
-            Load Scene
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
   // ── Render: empty state ──
 
   if (!mapImage) {
+    if (!isPlayerMode && !isProjectorMode) {
+      return (
+        <main className="main bm">
+          <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUpload} hidden />
+          <MapEmptyState onUpload={() => fileInputRef.current?.click()} />
+        </main>
+      );
+    }
     return (
       <main className="main bm">
         <div className="bm-empty">
           <div className="bm-empty__icon">{'\u2694'}</div>
           <div className="bm-empty__title">Battle Map</div>
           <div className="bm-empty__text">
-            {isPlayerMode || isProjectorMode
-              ? 'The DM has not loaded a battle map yet.'
-              : 'Upload a map image to begin placing tokens and tracking combat positions.'}
+            The DM has not loaded a battle map yet.
           </div>
-          {!isPlayerMode && !isProjectorMode && (
-            <>
-              <button className="bm-empty__btn" onClick={() => fileInputRef.current?.click()}>
-                Upload Map
-              </button>
-              <button
-                className="bm-empty__btn bm-empty__btn--ghost"
-                onClick={(e) => {
-                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                  setSceneMenuAnchor({ top: rect.bottom + 6, left: Math.max(8, Math.min(rect.left, window.innerWidth - 280)) });
-                  setShowSceneMenu((v) => !v);
-                }}
-              >
-                Scenes {'&'} Import
-              </button>
-              <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUpload} hidden />
-              {showSceneMenu && sceneMenuAnchor && createPortal(
-                <SceneMenu
-                  hasMap={false}
-                  npcEntries={initiative.filter((e) => e.type === 'npc')}
-                  onLoadRequest={(s) => setConfirmLoadScene(s)}
-                  style={{ position: 'fixed', top: sceneMenuAnchor.top, left: sceneMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-                />,
-                document.body
-              )}
-            </>
-          )}
         </div>
-        {loadSceneConfirmModal}
       </main>
     );
   }
@@ -3493,75 +2431,8 @@ export function BattleMap() {
   return (
     <main className="main bm">
 
-      {/* DM screen: its toolbar (src/dm) and inspector drive these menus */}
-      {!isPlayerMode && (
-        <>
-          <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUpload} hidden />
-          {showAddMenu && tokenMenuAnchor && createPortal(
-            <AddTokenMenu
-              characters={characters}
-              npcEntries={initiative.filter((e) => e.type === 'npc')}
-              tokens={tokens}
-              onAddPartyToken={handleAddPartyToken}
-              onAddNpcToken={handleAddNpcToken}
-              onAddCustomToken={handleAddCustomToken}
-              style={{ position: 'fixed', top: tokenMenuAnchor.top, left: tokenMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-            />,
-            document.body
-          )}
-          {showAoeMenu && aoeMenuAnchor && createPortal(
-            <AddAoeMenu
-              onAdd={handleAddTemplate}
-              style={{ position: 'fixed', top: aoeMenuAnchor.top, left: aoeMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-            />,
-            document.body
-          )}
-          {showLightPanel && lightPanelAnchor && lightPanelEl(lightPanelAnchor)}
-          {showSceneMenu && sceneMenuAnchor && createPortal(
-            <SceneMenu
-              hasMap={mapImage !== null}
-              npcEntries={initiative.filter((e) => e.type === 'npc')}
-              onLoadRequest={(s) => setConfirmLoadScene(s)}
-              style={{ position: 'fixed', top: sceneMenuAnchor.top, left: sceneMenuAnchor.left, right: 'auto', marginTop: 0, zIndex: 1100 }}
-            />,
-            document.body
-          )}
-          {showGridPanel && gridPanelAnchor && gridPanelEl(gridPanelAnchor)}
-        </>
-      )}
-
-
-      {/* Clear map confirmation */}
-      {showClearConfirm && (
-        <div className="lr-modal-overlay" onClick={() => setShowClearConfirm(false)}>
-          <div className="lr-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="lr-modal__header">
-              <span className="lr-modal__title">Clear Battle Map</span>
-            </div>
-            <div className="lr-modal__body">
-              <p className="ie-modal-desc">
-                This will remove the map image, all tokens, templates, and fog of war. This cannot be undone.
-              </p>
-            </div>
-            <div className="lr-modal__footer">
-              <button className="lr-modal__btn lr-modal__btn--cancel" onClick={() => setShowClearConfirm(false)}>
-                Cancel
-              </button>
-              <button className="lr-modal__btn lr-modal__btn--confirm lr-modal__btn--danger" onClick={handleClearMap}>
-                Clear Map
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Load scene confirmation */}
-      {loadSceneConfirmModal}
-
-      {/* Projector control indicator */}
-      {projectorControlMode && (
-        <div className="bm-projector-indicator">Adjusting Projector View</div>
-      )}
+      {/* DM screen: its toolbar, menus and dialogs live in src/dm (they call mapCommands) */}
+      {!isPlayerMode && <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUpload} hidden />}
 
       {/* Player toolbar */}
       {isPlayerMode && !isProjectorMode && (
@@ -3754,8 +2625,20 @@ export function BattleMap() {
                     {ghostToken.label}
                   </span>
                 </div>
-                {/* Movement HUD anchored below ghost token */}
-                {!isDraggingGhost && (
+                {/* Movement HUD anchored below ghost token (the DM's has Move / Cancel) */}
+                {!isDraggingGhost && !isPlayerMode && (
+                  <MoveHud
+                    x={ghostX + ghostSize / 2}
+                    y={ghostY + ghostSize + 6}
+                    zoom={zoom}
+                    usedFt={usedFt}
+                    totalFt={totalFt}
+                    hasMoved={hasMoved}
+                    onConfirm={handleConfirmMove}
+                    onCancel={handleCancelMove}
+                  />
+                )}
+                {!isDraggingGhost && isPlayerMode && (
                   <div
                     className="bm-move-hud"
                     style={{
@@ -3768,25 +2651,6 @@ export function BattleMap() {
                       <span className="bm-move-hud__sep">/</span>
                       <span className="bm-move-hud__total">{totalFt} ft</span>
                     </div>
-                    {!isPlayerMode && (
-                      <div className="bm-move-hud__actions">
-                        <button
-                          className="bm-move-hud__btn bm-move-hud__btn--confirm"
-                          onPointerDown={(e) => { e.stopPropagation(); handleConfirmMove(); }}
-                          disabled={!hasMoved}
-                          title="Confirm move"
-                        >
-                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7l3 3L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                        </button>
-                        <button
-                          className="bm-move-hud__btn bm-move-hud__btn--cancel"
-                          onPointerDown={(e) => { e.stopPropagation(); handleCancelMove(); }}
-                          title="Cancel move (Esc)"
-                        >
-                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
-                        </button>
-                      </div>
-                    )}
                   </div>
                 )}
               </>

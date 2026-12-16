@@ -82,10 +82,10 @@ export async function loadGruddHaug(page, { reveal = /^(Orc [1-5]|Hruk)$/ } = {}
   const chooser = page.waitForEvent('filechooser');
   await page.locator('[title^="Import scenes"]').click();
   await (await chooser).setFiles(file);
-  const row = page.locator('.bm-scene-row').first();
+  const row = page.locator('[data-dm="scene-row"]').first();
   await row.waitFor();
   await row.click();
-  await page.getByRole('button', { name: 'Load Scene', exact: true }).click();
+  await page.locator('[data-dm="load-scene"]').click();
   await page.locator('.bm-token').first().waitFor();
   await page.waitForTimeout(800);
   return lib;

@@ -77,10 +77,10 @@ try {
   const chooser = dm.waitForEvent('filechooser');
   await dm.locator('[title^="Import scenes"]').click();
   await (await chooser).setFiles(sceneFile);
-  const row = dm.locator('.bm-scene-row').first();
+  const row = dm.locator('[data-dm="scene-row"]').first();
   await row.waitFor();
   await row.click();
-  const confirm = dm.getByRole('button', { name: 'Load Scene', exact: true });
+  const confirm = dm.locator('[data-dm="load-scene"]');
   for (let i = 0; i < 60 && !(await confirm.evaluate((el) => el === document.activeElement)); i++) await dm.keyboard.press('Tab');
   await dm.keyboard.press('Enter');
   await dm.waitForTimeout(2000);

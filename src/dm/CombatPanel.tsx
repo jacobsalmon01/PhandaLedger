@@ -207,8 +207,8 @@ export function CombatPanel() {
 
   return (
     <section className="flex min-h-0 flex-col border-b border-border" data-dm="combat">
-      <div className="flex items-center gap-1.5 px-3 pt-3 pb-2">
-        <h2 className="dm-head flex-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Combat · Rd <span data-dm="combat-round">{round}</span></h2>
+      <div className="flex items-center gap-1.5 px-3 pt-3 pb-2 whitespace-nowrap">
+        <h2 className="dm-head min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Combat · Rd <span data-dm="combat-round">{round}</span></h2>
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Battle mode: party moves are limited to their speed and wait for confirmation">
           <input
             type="checkbox"
@@ -222,7 +222,7 @@ export function CombatPanel() {
         </label>
         <Button variant="ghost" size="icon-sm" aria-label="Previous turn" onClick={() => nextTurn(-1)} disabled={!initiative.length}><ChevronLeft /></Button>
         <Button variant="ghost" size="icon-sm" aria-label="Next turn" onClick={() => nextTurn(1)} disabled={!initiative.length}><ChevronRight /></Button>
-        {hasDeadNpc && <Button variant="ghost" size="sm" onClick={() => clearDeadNpcs()} title="Remove enemies at 0 HP" data-dm="clear-dead"><Trash2 /> Dead</Button>}
+        {hasDeadNpc && <Button variant="ghost" size="sm" onClick={() => clearDeadNpcs()} title="Remove enemies at 0 HP" data-dm="clear-dead" aria-label="Clear dead"><Trash2 /> Dead</Button>}
         <AddCombatants />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-dm="combat-list">

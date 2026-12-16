@@ -1340,6 +1340,7 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
   const [wallDraftPoints, setWallDraftPoints] = useState<Array<{ x: number; y: number }> | null>(null);
   const [wallCursor, setWallCursor] = useState<{ x: number; y: number } | null>(null);
   const wallStrokeRef = useRef(false);
+  const lastWallClickRef = useRef<{ t: number; x: number; y: number } | null>(null);
 
   function commitWallDraft(points = wallDraftPoints) {
     if (points && points.length >= 2) {
@@ -2416,7 +2417,8 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
 
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+    // The viewport only mounts once there is a map: bind again when it appears
+  }, [!!mapImage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Token drag ──
 
@@ -2638,7 +2640,12 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
         return;
       }
       if (wallSubMode === 'line') {
-        if (e.detail >= 2) {
+        // Double-click finishes. Chromium leaves pointerdown.detail at 0, so time the clicks too.
+        const last = lastWallClickRef.current;
+        const now = performance.now();
+        lastWallClickRef.current = { t: now, x: e.clientX, y: e.clientY };
+        if (e.detail >= 2 || (last && now - last.t < 400 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6)) {
+          lastWallClickRef.current = null;
           commitWallDraft();
           return;
         }
@@ -3296,8 +3303,10 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      // Typing in a field keeps its keys; a focused checkbox or button does not
+      const active = document.activeElement as HTMLInputElement | null;
+      const tag = active?.tagName;
+      if (tag === 'TEXTAREA' || (tag === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'color'].includes(active!.type))) return;
       if (e.key === 'Escape') {
         if (activePcMove) { handleCancelMove(); return; }
         if (groupIds.length) { setGroupIds([]); return; }

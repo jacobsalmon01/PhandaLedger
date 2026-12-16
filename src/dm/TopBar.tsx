@@ -36,27 +36,27 @@ export function TopBar() {
   }
 
   return (
-    <header className="flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2" data-dm="topbar">
+    <header className="flex flex-nowrap items-center gap-3 whitespace-nowrap border-b border-border bg-card px-4 py-2" data-dm="topbar">
       <h1 className="dm-head text-[15px] font-bold text-primary">PhandaLedger</h1>
 
       <button
         ref={sceneBtn}
-        className="flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-sm hover:bg-accent"
+        className="flex min-w-0 shrink items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-sm hover:bg-accent"
         onClick={toggleSceneMenu}
         aria-expanded={showSceneMenu}
         data-dm="scene"
         title="Scenes: load, save, import, export"
       >
         <span className="text-muted-foreground">Scene</span>
-        <strong className="max-w-[220px] truncate font-semibold">{sceneName ?? 'Unsaved map'}</strong>
+        <strong className="max-w-[200px] min-w-0 truncate font-semibold">{sceneName ?? 'Unsaved map'}</strong>
         <ChevronDown className="size-3.5" />
       </button>
 
-      <div className="ml-2 flex items-center gap-2.5 rounded-md bg-secondary px-3 py-1 text-sm" data-dm="turn">
+      <div className="ml-2 flex shrink-0 items-center gap-2.5 rounded-md bg-secondary px-3 py-1 text-sm" data-dm="turn">
         <Swords className="size-3.5 text-muted-foreground" />
         <span className="font-semibold" data-dm="round">Round {round}</span>
         <span className="text-muted-foreground">Turn:</span>
-        <span className="font-semibold text-primary" data-dm="turn-name">{turnName ?? 'not started'}</span>
+        <span className="max-w-[180px] truncate font-semibold text-primary" data-dm="turn-name">{turnName ?? 'not started'}</span>
       </div>
       <Button onClick={() => nextTurn(1)} disabled={initiative.length === 0} data-dm="next-turn">
         <SkipForward /> Next turn <Kbd className="border-primary-foreground/40 text-primary-foreground">N</Kbd>

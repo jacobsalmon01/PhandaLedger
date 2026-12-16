@@ -23,6 +23,7 @@ function MapToolbar() {
   const noMap = !ui.mapLoaded;
 
   return (
+    <>
     <div role="toolbar" aria-label="Map tools" className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2" data-dm="map-toolbar">
       <div role="group" aria-label="Mode" className="flex gap-0.5 rounded-md border border-border bg-background p-0.5">
         {MODES.map((m) => (
@@ -42,46 +43,6 @@ function MapToolbar() {
           </button>
         ))}
       </div>
-
-      {mode === 'fog' && (
-        <div className="flex items-center gap-2 rounded-md border border-border px-2 py-0.5 text-sm" data-dm="fog-options">
-          <label className="flex items-center gap-1.5">
-            <input type="checkbox" checked={fogEnabled} onChange={(e) => setFogEnabled(e.target.checked)} className="accent-primary" />
-            Fog on
-          </label>
-          <label className="flex items-center gap-1.5 text-muted-foreground">
-            Brush
-            <input
-              type="number" min={1} max={50} value={ui.fogBrushSize}
-              aria-label="Fog brush size (cells)"
-              onChange={(e) => { const v = parseInt(e.target.value, 10); if (v >= 1 && v <= 50) setMapUi({ fogBrushSize: v }); }}
-              className="w-12 rounded border border-input bg-background px-1 py-0.5 text-foreground"
-            />
-          </label>
-          <Button size="sm" variant="ghost" onClick={() => mapCommands.revealAllFog()}>Reveal all</Button>
-          <Button size="sm" variant="ghost" onClick={() => mapCommands.coverAllFog()}>Cover all</Button>
-        </div>
-      )}
-      {mode === 'walls' && (
-        <div role="group" aria-label="Wall drawing" className="flex items-center gap-1 rounded-md border border-border p-0.5 text-sm" data-dm="wall-options">
-          {(['draw', 'line'] as const).map((w) => (
-            <button
-              key={w}
-              aria-pressed={ui.wallSubMode === w}
-              onClick={() => setMapUi({ wallSubMode: w })}
-              className={cn('rounded px-2 py-0.5', ui.wallSubMode === w ? 'bg-accent font-semibold' : 'hover:bg-accent')}
-              title={w === 'draw' ? 'Freehand: drag to trace curved walls' : 'Straight lines: click corners, Enter or double-click to finish'}
-            >
-              {w === 'draw' ? 'Freehand' : 'Straight lines'}
-            </button>
-          ))}
-        </div>
-      )}
-      {mode === 'light' && (
-        <Button size="sm" variant={ui.showLightPanel ? 'secondary' : 'outline'} onClick={(e) => ui.showLightPanel ? setMapUi({ showLightPanel: false }) : openMapMenu('light', e.currentTarget)} data-dm="light-panel-btn">
-          <Lightbulb /> Lighting panel
-        </Button>
-      )}
 
       <Button ref={addRef} variant={ui.showAddMenu ? 'secondary' : 'outline'} size="sm" disabled={noMap} onClick={() => ui.showAddMenu ? setMapUi({ showAddMenu: false }) : openMapMenu('add', addRef.current)} data-dm="add-token" title="Add token (T)">
         <PersonStanding /> Add token <ChevronDown className="size-3" />
@@ -105,6 +66,50 @@ function MapToolbar() {
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
+    {mode !== 'select' && mode !== 'measure' && (
+      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-1.5" data-dm="mode-options">
+        {mode === 'fog' && (
+          <div className="flex items-center gap-2 rounded-md border border-border px-2 py-0.5 text-sm" data-dm="fog-options">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={fogEnabled} onChange={(e) => setFogEnabled(e.target.checked)} className="accent-primary" />
+              Fog on
+            </label>
+            <label className="flex items-center gap-1.5 text-muted-foreground">
+              Brush
+              <input
+                type="number" min={1} max={50} value={ui.fogBrushSize}
+                aria-label="Fog brush size (cells)"
+                onChange={(e) => { const v = parseInt(e.target.value, 10); if (v >= 1 && v <= 50) setMapUi({ fogBrushSize: v }); }}
+                className="w-12 rounded border border-input bg-background px-1 py-0.5 text-foreground"
+              />
+            </label>
+            <Button size="sm" variant="ghost" onClick={() => mapCommands.revealAllFog()}>Reveal all</Button>
+            <Button size="sm" variant="ghost" onClick={() => mapCommands.coverAllFog()}>Cover all</Button>
+          </div>
+        )}
+        {mode === 'walls' && (
+          <div role="group" aria-label="Wall drawing" className="flex items-center gap-1 rounded-md border border-border p-0.5 text-sm" data-dm="wall-options">
+            {(['draw', 'line'] as const).map((w) => (
+              <button
+                key={w}
+                aria-pressed={ui.wallSubMode === w}
+                onClick={() => setMapUi({ wallSubMode: w })}
+                className={cn('rounded px-2 py-0.5', ui.wallSubMode === w ? 'bg-accent font-semibold' : 'hover:bg-accent')}
+                title={w === 'draw' ? 'Freehand: drag to trace curved walls' : 'Straight lines: click corners, Enter or double-click to finish'}
+              >
+                {w === 'draw' ? 'Freehand' : 'Straight lines'}
+              </button>
+            ))}
+          </div>
+        )}
+        {mode === 'light' && (
+          <Button size="sm" variant={ui.showLightPanel ? 'secondary' : 'outline'} onClick={(e) => ui.showLightPanel ? setMapUi({ showLightPanel: false }) : openMapMenu('light', e.currentTarget)} data-dm="light-panel-btn">
+            <Lightbulb /> Lighting panel
+          </Button>
+        )}
+      </div>
+    )}
+    </>
   );
 }
 

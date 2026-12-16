@@ -79,33 +79,33 @@ Mark an item done as `- [x]`, with the check that proves it after the arrow.
 - [x] Light source: label, bright/dim radius, attach to token, remove [pw] → scripts/dm-inspector.mjs
 
 ## Map: tools and modes
-- [ ] Mode switcher with labels and keys: Select V, Measure M, Fog F, Walls W, Light L; current mode named under the map [pw] [shot]
-- [ ] Upload map image [pw]
-- [ ] Add token menu: party (linked), enemies from the roster (spawn size, hidden), custom (label, colour, size, count, hidden) [pw]
-- [ ] Spell area (AoE) menu: shape, size, colour, place [pw]
-- [ ] Measure: drag to measure in 5 ft squares [pw]
-- [ ] Fog: enable, brush size, drag to reveal, Shift to cover, reveal all, cover all [pw]
-- [ ] Walls: freehand and straight-line drawing, Enter / double-click to finish, Shift+click to erase [pw]
-- [ ] Lighting: enable, map default (bright/dim/dark), paint brush (bright/dim/dark/erase), wall mask, brush size [pw]
-- [ ] Lighting: radius outlines for DM / players, animated flames [pw]
-- [ ] Light sources: place (torch, lantern, candle, daylight…), drag, attach to token, delete [pw]
-- [ ] Scenes: list (tokens, foes, 3D, date), load with confirm, save as, overwrite, rename, delete [pw]
-- [ ] Scenes: export library, import library (with 3D) [pw]
-- [ ] Movement: free / limited to speed (battle mode), ghost move with confirm / cancel (Esc) [pw]
-- [ ] Zoom in/out/fit buttons, mouse wheel zoom (also when the map loads after mount), pinch [pw]
-- [ ] Projector view adjust [pw]
-- [ ] Grid settings: show grid, cell size, offset X/Y, colour [pw]
-- [ ] Clear map with confirmation (not next to everyday buttons) [pw]
+- [x] Mode switcher with labels and keys: Select V, Measure M, Fog F, Walls W, Light L; current mode named under the map [pw] [shot] → scripts/dm-map.mjs, tmp/screenshots/dm-map-*-{clean,classic}.png
+- [x] Upload map image [pw] → scripts/dm-map.mjs
+- [x] Add token menu: party (linked), enemies from the roster (spawn size, hidden), custom (label, colour, size, count, hidden) [pw] → scripts/dm-map.mjs
+- [x] Spell area (AoE) menu: shape, size, colour, place [pw] → scripts/dm-map.mjs
+- [x] Measure: drag to measure in 5 ft squares [pw] → scripts/dm-map.mjs
+- [x] Fog: enable, brush size, drag to reveal, Shift to cover, reveal all, cover all [pw] → scripts/dm-map.mjs
+- [x] Walls: freehand and straight-line drawing, Enter / double-click to finish, Shift+click to erase [pw] → scripts/dm-map.mjs
+- [x] Lighting: enable, map default (bright/dim/dark), paint brush (bright/dim/dark/erase), wall mask, brush size [pw] → scripts/dm-map.mjs
+- [x] Lighting: radius outlines for DM / players, animated flames [pw] → scripts/dm-map.mjs
+- [x] Light sources: place (torch, lantern, candle, daylight…), drag, attach to token, delete [pw] → scripts/dm-map.mjs
+- [x] Scenes: list (tokens, foes, 3D, date), load with confirm, save as, overwrite, rename, delete [pw] → scripts/dm-map.mjs
+- [x] Scenes: export library, import library (with 3D) [pw] → scripts/dm-map.mjs
+- [x] Movement: free / limited to speed (battle mode), ghost move with confirm / cancel (Esc) [pw] → scripts/dm-map.mjs
+- [x] Zoom in/out/fit buttons, mouse wheel zoom (also when the map loads after mount), pinch [pw] → scripts/dm-map.mjs
+- [x] Projector view adjust [pw] → scripts/dm-map.mjs
+- [x] Grid settings: show grid, cell size, offset X/Y, colour [pw] → scripts/dm-map.mjs
+- [x] Clear map with confirmation (not next to everyday buttons) [pw] → scripts/dm-map.mjs
 - [ ] Party import/export (JSON, incl. battle map) [pw]
 - [ ] Share via link: whole party / one character, copy [pw]
 - [ ] Print sheets modal: choose adventurers, Letter/A4, preview, download, open in tab [pw]
 
 ## Map: direct manipulation
-- [ ] Drag a token to move it (snaps; half-size tokens snap to half cells) [pw]
-- [ ] Group select: Shift+click, Shift+drag box, group drag, Esc clears (scripts/token-groups-smoke.mjs) [pw]
-- [ ] Drag/rotate templates; drag light sources [pw]
-- [ ] Delete / Backspace removes the selected token, template or light [pw]
-- [ ] Tokens show HP bar (party), condition pips, height badge, dead state, light level; hidden ones dashed [shot]
+- [x] Drag a token to move it (snaps; half-size tokens snap to half cells) [pw] → scripts/dm-map.mjs
+- [x] Group select: Shift+click, Shift+drag box, group drag, Esc clears (scripts/token-groups-smoke.mjs) [pw] → scripts/token-groups-smoke.mjs (new layout), scripts/dm-map.mjs
+- [x] Drag/rotate templates; drag light sources [pw] → scripts/dm-map.mjs
+- [x] Delete / Backspace removes the selected token, template or light [pw] → scripts/dm-map.mjs
+- [x] Tokens show HP bar (party), condition pips, height badge, dead state, light level; hidden ones dashed [shot] → scripts/dm-map.mjs, tmp/screenshots/dm-map-tokens-{clean,classic}.png
 
 ## Rests and dice
 - [ ] Short rest: who rests (selected / party), hit dice spending modal with CON, full HP [pw]

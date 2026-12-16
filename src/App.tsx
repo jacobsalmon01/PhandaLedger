@@ -6,67 +6,7 @@ import { isPlayerMode, isProjectorMode } from './store/wsClient';
 import { parseShareHash } from './utils/shareUrl';
 import type { PartyExport } from './utils/importExport';
 import { DmApp } from './dm/DmApp';
-
-// ── Incoming share modal ──────────────────────────────────────────────────────
-
-function IncomingShareModal({
-  incoming,
-  currentCount,
-  onAdd,
-  onReplace,
-  onCancel,
-}: {
-  incoming: PartyExport;
-  currentCount: number;
-  onAdd: () => void;
-  onReplace: () => void;
-  onCancel: () => void;
-}) {
-  const count = incoming.characters.length;
-  return (
-    <div className="lr-modal-overlay" onClick={onCancel}>
-      <div className="lr-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="lr-modal__header">
-          <span className="lr-modal__title">Party Shared With You</span>
-          <span className="lr-modal__subtitle">
-            {count === 1
-              ? `${incoming.characters[0].name || 'Someone'} was shared via link.`
-              : `${count} adventurers were shared via link.`}
-          </span>
-        </div>
-        <div className="lr-modal__body">
-          <ul className="ie-char-list">
-            {incoming.characters.map((ch) => (
-              <li key={ch.id} className="ie-char-list__item">
-                <span className="ie-char-list__name">{ch.name || 'Unnamed'}</span>
-                <span className="ie-char-list__meta">
-                  {[ch.class, ch.race].filter(Boolean).join(' · ') || 'No class set'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="lr-modal__footer">
-          <button className="lr-modal__btn lr-modal__btn--cancel" onClick={onCancel}>
-            Dismiss
-          </button>
-          {currentCount > 0 && (
-            <button
-              className="lr-modal__btn lr-modal__btn--warn"
-              onClick={onReplace}
-              title="Removes your current party"
-            >
-              Replace Party
-            </button>
-          )}
-          <button className="lr-modal__btn lr-modal__btn--confirm" onClick={onAdd}>
-            Add to Party
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+import { IncomingShareDialog } from './dm/tools/IncomingShareDialog';
 
 // ── App ───────────────────────────────────────────────────────────────────────
 
@@ -115,7 +55,7 @@ export default function App() {
   }
 
   const shareModal = incomingShare && (
-    <IncomingShareModal
+    <IncomingShareDialog
       incoming={incomingShare}
       currentCount={characters.length}
       onAdd={handleAdd}

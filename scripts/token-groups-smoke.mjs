@@ -99,7 +99,7 @@ try {
   await dm.waitForTimeout(200);
   const grouped = async () => dm.$$eval('.bm-token--grouped .bm-token__label', (els) => els.map((e) => e.textContent).sort());
   assert.deepEqual(await grouped(), [...ROOM].sort(), 'box selects exactly Orcs 1-5');
-  assert.equal((await dm.locator('.bm-toolbar__group-count').textContent()).trim(), '5 selected');
+  assert.equal((await dm.locator('[data-dm="inspector-group"] h2').textContent()).trim(), '5 tokens selected');
   await dm.screenshot({ path: path.join(OUT, 'groups-2-selected.png') });
 
   // Shift+click takes one out, and puts it back
@@ -143,13 +143,13 @@ try {
 
   // Add the group to the combat board
   await dm.getByRole('button', { name: 'Add group to combat board' }).click();
-  const name = dm.getByRole('textbox', { name: 'Group name' });
+  const name = dm.getByRole('textbox', { name: 'Name on the combat board' });
   assert.equal(await name.inputValue(), 'Orc', 'suggests the shared name');
-  const menu = dm.locator('.bm-promote-menu');
+  const menu = dm.locator('[data-dm="promote-form"]');
   await menu.locator('input[type=number]').nth(0).fill('11');
   await menu.locator('input[type=number]').nth(1).fill('15');
   await dm.screenshot({ path: path.join(OUT, 'groups-4-combat-menu.png') });
-  await menu.getByRole('button', { name: 'Add 5 to Combat' }).click();
+  await menu.getByRole('button', { name: 'Add 5 to combat' }).click();
   await dm.waitForTimeout(300);
   const init = await dm.evaluate(() => JSON.parse(localStorage.getItem('phandaLedger_state')).initiative);
   assert.equal(init.length, 5, 'exactly 5 combatants added');
@@ -166,7 +166,7 @@ try {
   await dm.mouse.move(vp.x + 5, vp.y + vp.height - 5);
   await dm.keyboard.press('Escape');
   assert.equal(await dm.locator('.bm-token--grouped').count(), 0, 'Esc clears the group');
-  assert.equal(await dm.locator('.bm-toolbar__group-count').count(), 0);
+  assert.equal(await dm.locator('[data-dm="inspector-group"]').count(), 0);
 
   assert.deepEqual(errors, [], 'no page errors');
   console.log('token groups smoke: OK');

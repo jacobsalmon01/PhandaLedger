@@ -854,6 +854,16 @@ export function useBattleMapMeta() {
   return useSyncExternalStore(subscribe, getSnapshot);
 }
 
+/** Current map state outside React (raw, unscaled: DM side). */
+export function getBattleMapState() {
+  return state;
+}
+
+/** Patch several tokens at once outside React (DM shortcuts). */
+export function updateBattleMapTokens(patches: Record<string, Partial<Omit<MapToken, 'id'>>>) {
+  _updateTokens(patches);
+}
+
 // ── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useBattleMapStore() {

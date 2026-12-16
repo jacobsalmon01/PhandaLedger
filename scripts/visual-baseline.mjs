@@ -54,7 +54,8 @@ const shot = async (page, name) => {
 };
 try {
   const dm = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await dm.addInitScript((s) => { if (!localStorage.getItem('vb-seeded')) { localStorage.setItem('phandaLedger_state', s); localStorage.setItem('vb-seeded', '1'); } }, JSON.stringify(state));
+  // The DM shots are of the legacy layout (the new DM screen has its own checks: scripts/dm-*.mjs)
+  await dm.addInitScript((s) => { if (!localStorage.getItem('vb-seeded')) { localStorage.setItem('phandaLedger_state', s); localStorage.setItem('phandaLedger_dmLayout', 'legacy'); localStorage.setItem('vb-seeded', '1'); } }, JSON.stringify(state));
   await dm.goto(`http://127.0.0.1:${PORT}/`);
   await dm.waitForTimeout(800);
   await shot(dm, 'dm-sheet-stats');

@@ -3192,6 +3192,11 @@ export function BattleMap({ layout = 'legacy' }: { layout?: 'legacy' | 'dm' } = 
       revealAllFog: () => { const all = allCellKeys(); if (all.length) revealFog(all); },
       coverAllFog: () => { const all = allCellKeys(); if (all.length) coverFog(all); },
       cancelMove: handleCancelMove,
+      deleteSelected: () => {
+        if (selectedLightSourceId) { removeLightSource(selectedLightSourceId); setSelectedLightSourceId(null); }
+        else if (selectedTokenId) { removeToken(selectedTokenId); setSelectedTokenId(null); }
+        else if (selectedTemplateId) { removeTemplate(selectedTemplateId); setSelectedTemplateId(null); }
+      },
       promoteBatchFor,
       promoteTokens: (toks, name, init, hp) => {
         const base = name.trim() || 'Enemy';

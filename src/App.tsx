@@ -9,6 +9,8 @@ import { useStore } from './store/useStore';
 import { isPlayerMode, isProjectorMode } from './store/wsClient';
 import { parseShareHash } from './utils/shareUrl';
 import type { PartyExport } from './utils/importExport';
+import { DmApp } from './dm/DmApp';
+import { useDmPrefs } from './dm/prefs';
 
 // ── Incoming share modal ──────────────────────────────────────────────────────
 
@@ -79,6 +81,7 @@ export default function App() {
   const { characters, replaceParty, mergeCharacters } = useStore();
   const [incomingShare, setIncomingShare] = useState<PartyExport | null>(null);
   const [showBattleMap, setShowBattleMap] = useState(false);
+  const { layout } = useDmPrefs();
 
   // Apply player-mode / projector-mode body class for CSS-based enforcement.
   useEffect(() => {
@@ -120,6 +123,25 @@ export default function App() {
     return <PlayerView />;
   }
 
+  const shareModal = incomingShare && (
+    <IncomingShareModal
+      incoming={incomingShare}
+      currentCount={characters.length}
+      onAdd={handleAdd}
+      onReplace={handleReplace}
+      onCancel={() => setIncomingShare(null)}
+    />
+  );
+
+  if (layout === 'new') {
+    return (
+      <>
+        <DmApp />
+        {shareModal}
+      </>
+    );
+  }
+
   return (
     <>
     <PlayerBanner />
@@ -145,15 +167,7 @@ export default function App() {
 
       <CombatBoard />
 
-      {incomingShare && (
-        <IncomingShareModal
-          incoming={incomingShare}
-          currentCount={characters.length}
-          onAdd={handleAdd}
-          onReplace={handleReplace}
-          onCancel={() => setIncomingShare(null)}
-        />
-      )}
+      {shareModal}
     </div>
     </>
   );

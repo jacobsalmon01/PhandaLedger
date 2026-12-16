@@ -151,3 +151,59 @@
   text-transform: var(--dm-head-case);
   letter-spacing: var(--dm-head-tracking);
 }
+
+/*
+ * Reused legacy components inside the new DM screen (the character sheet,
+ * map menus, dice, rests, modals). They are styled by legacy.css through its
+ * custom properties, so re-pointing those properties at the DM tokens gives
+ * them the current look without touching legacy.css. Scoped to .dm-root, so
+ * the player view, projector and legacy layout never see these values.
+ */
+.dm-root {
+  --bg-deep: var(--background);
+  --bg-panel: var(--card);
+  --bg-surface: var(--secondary);
+  --bg-input: var(--background);
+  --bg-hover: var(--accent);
+  --border-frame: var(--input);
+  --border-inner: var(--border);
+  --border-gold: var(--primary);
+  --border-gold-dim: var(--border);
+  --text-gold: var(--primary);
+  --text-parchment: var(--foreground);
+  --text-dim: var(--muted-foreground);
+  --text-bright: var(--accent-foreground);
+  --hp-healthy: var(--ok);
+  --hp-wounded: var(--warn);
+  --hp-critical: var(--danger);
+  --font-display: var(--dm-font-head);
+  --font-body: var(--dm-font-ui);
+}
+.dm-root[data-dm-theme="classic"] {
+  --border-frame: #6b5c3e;
+  --border-gold-dim: #7a6a3a;
+}
+/* No paper-noise overlay over the DM screen. */
+body.dm-root::after { display: none; }
+
+/* Legacy controls that relied on the UA look for borders keep a visible edge. */
+.dm-root .dm-legacy-host :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea) {
+  border: 1px solid var(--input);
+}
+
+/* The battle map fills the centre column; the shell draws the frame. */
+.dm-root .dm-map-host > .main.bm {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: var(--map-bg);
+}
+/* The sheet fills its overlay and scrolls inside it. */
+.dm-root .dm-sheet-host > .main {
+  height: 100%;
+  border: 0;
+  background: var(--background);
+}
+.dm-root[data-dm-theme="clean"] .dm-sheet-host :is(.sheet-tab, .section-title, .char-name) {
+  letter-spacing: 0.02em;
+}

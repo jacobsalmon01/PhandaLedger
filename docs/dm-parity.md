@@ -13,18 +13,18 @@ Check kinds:
 Mark an item done as `- [x]`, with the check that proves it after the arrow.
 
 ## Shell and navigation
-- [ ] Layout switch: new layout (default) / legacy layout, remembered per browser [pw]
-- [ ] Theme switch in the top bar: Clean / Classic, remembered per browser [pw] [shot]
-- [ ] Top bar shows the loaded scene name, round, whose turn it is [pw]
-- [ ] Watcher count (players connected) shown to the DM [pw]
-- [ ] Party strip: every character with name, class · race, HP (coloured by health), AC; dead and inspired markers [pw] [shot]
-- [ ] Select a character from the party strip opens their full sheet [pw]
-- [ ] Remove a character, with confirmation [pw]
-- [ ] Add a new adventurer [pw]
-- [ ] Switch between map and character sheet without losing map zoom/pan or selection [pw]
-- [ ] Keyboard shortcut overlay (?) lists every shortcut [pw] [shot]
-- [ ] Incoming share link (#share=) offers Add / Replace / Dismiss [pw]
-- [ ] Player banner / connection state unaffected for players (player view untouched) [pw]
+- [x] Layout switch: new layout (default) / legacy layout, remembered per browser [pw] → scripts/dm-shell.mjs
+- [x] Theme switch in the top bar: Clean / Classic, remembered per browser [pw] [shot] → scripts/dm-shell.mjs, tmp/screenshots/dm-shell-*-{clean,classic}.png
+- [x] Top bar shows the loaded scene name, round, whose turn it is [pw] → scripts/dm-shell.mjs
+- [x] Watcher count (players connected) shown to the DM [pw] → scripts/dm-shell.mjs
+- [x] Party strip: every character with name, class · race, HP (coloured by health), AC; dead and inspired markers [pw] [shot] → scripts/dm-shell.mjs, dm-shell-party-*.png
+- [x] Select a character from the party strip opens their full sheet [pw] → scripts/dm-shell.mjs
+- [x] Remove a character, with confirmation [pw] → scripts/dm-shell.mjs
+- [x] Add a new adventurer [pw] → scripts/dm-shell.mjs
+- [x] Switch between map and character sheet without losing map zoom/pan or selection [pw] → scripts/dm-shell.mjs
+- [x] Keyboard shortcut overlay (?) lists every shortcut [pw] [shot] → scripts/dm-shell.mjs, dm-shell-shortcuts-*.png
+- [x] Incoming share link (#share=) offers Add / Replace / Dismiss [pw] → scripts/dm-shell.mjs
+- [x] Player banner / connection state unaffected for players (player view untouched) [pw] → scripts/dm-shell.mjs (player connection state, no DM chrome) + visual:compare
 
 ## Character sheet (all of it, restyled, same behaviour)
 - [ ] Header: portrait upload, crop/zoom modal, remove portrait [pw]
@@ -48,22 +48,22 @@ Mark an item done as `- [x]`, with the check that proves it after the arrow.
 - [ ] Sheet tabs keep their last tab per session (as today) [pw]
 
 ## Combat board (always visible in the right panel)
-- [ ] Turn order sorted by initiative; active turn highlighted; round counter [pw]
-- [ ] Next turn / previous turn buttons; keys Space / → / ← (not while typing) and N [pw]
-- [ ] Click a row to make it the active turn [pw]
-- [ ] Edit initiative inline [pw]
-- [ ] PC rows read live character HP; NPC rows have their own HP [pw]
-- [ ] HP −1 / +1 (Shift: −5 / +5) for PCs and NPCs [pw]
-- [ ] Conditions per row: add/remove via picker, tick round timers [pw]
-- [ ] Concentration indicator on rows [pw]
-- [ ] Remove a combatant [pw]
-- [ ] Add party: all PCs, or one PC [pw]
-- [ ] Reinforcements: add enemies by name, init, count, max HP (auto-numbered) [pw]
-- [ ] Clear dead NPCs [pw]
-- [ ] End combat (keeps the roster) [pw]
-- [ ] Turn banner broadcast to projector/players unchanged (Enemy Turn hides NPC names) [pw]
-- [ ] Combat groups: tokens added together show as one group with a shared turn [pw] [shot]
-- [ ] Selecting a combat row selects its token on the map, and the reverse [pw]
+- [x] Turn order sorted by initiative; active turn highlighted; round counter [pw] → scripts/dm-combat.mjs
+- [x] Next turn / previous turn buttons; keys Space / → / ← (not while typing) and N [pw] → scripts/dm-combat.mjs
+- [x] Click a row to make it the active turn [pw] → scripts/dm-combat.mjs (the row's ▶ button or a double-click; a single click selects its token)
+- [x] Edit initiative inline [pw] → scripts/dm-combat.mjs
+- [x] PC rows read live character HP; NPC rows have their own HP [pw] → scripts/dm-combat.mjs
+- [x] HP −1 / +1 (Shift: −5 / +5) for PCs and NPCs [pw] → scripts/dm-combat.mjs
+- [x] Conditions per row: add/remove via picker, tick round timers [pw] → scripts/dm-combat.mjs
+- [x] Concentration indicator on rows [pw] → scripts/dm-combat.mjs
+- [x] Remove a combatant [pw] → scripts/dm-combat.mjs
+- [x] Add party: all PCs, or one PC [pw] → scripts/dm-combat.mjs
+- [x] Reinforcements: add enemies by name, init, count, max HP (auto-numbered) [pw] → scripts/dm-combat.mjs
+- [x] Clear dead NPCs [pw] → scripts/dm-combat.mjs
+- [x] End combat (keeps the roster) [pw] → scripts/dm-combat.mjs
+- [x] Turn banner broadcast to projector/players unchanged (Enemy Turn hides NPC names) [pw] → scripts/dm-combat.mjs (projector page)
+- [x] Combat groups: tokens added together show as one group with a shared turn [pw] [shot] → scripts/dm-combat.mjs + src/dm/combatGroups.test.ts, dm-combat-*.png
+- [x] Selecting a combat row selects its token on the map, and the reverse [pw] → scripts/dm-combat.mjs
 
 ## Inspector (right panel, for the current selection)
 - [ ] Token: name, HP with amount + Damage / Heal (linked character or combat entry) [pw]

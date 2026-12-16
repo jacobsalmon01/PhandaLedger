@@ -12,6 +12,7 @@ import { RestsSection } from './RestsSection';
 import { SpellCompendium } from './SpellCompendium';
 import { PrintSheetsModal } from './PrintSheetsModal';
 import { loadBattleMapExport } from '../store/useBattleMapStore';
+import { setDmLayout } from '../dm/prefs';
 
 function SidebarPortrait({ ch }: { ch: Character }) {
   if (!ch.portrait) {
@@ -90,6 +91,10 @@ function DmTools({ addCharacter, onShowCompendium, onShowPrint, characters, sele
           <div className="ie-controls">
             <ShareControls />
           </div>
+          <div className="ie-divider" />
+          <button className="btn-compendium" onClick={() => setDmLayout('new')} title="Switch to the new DM screen (remembered in this browser)">
+            Use the new DM layout
+          </button>
         </div>
       )}
     </div>

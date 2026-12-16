@@ -96,7 +96,7 @@ try {
   await dm.getByText('Battle Map', { exact: true }).first().click();
 
   async function loadLibrary(file) {
-    const menu = dm.locator('[title^="Scenes —"]');
+    const menu = dm.locator('[data-dm="scene"]');
     if (await menu.count()) await menu.first().click();
     else await dm.getByText('Scenes & Import').click();
     const chooser = dm.waitForEvent('filechooser');

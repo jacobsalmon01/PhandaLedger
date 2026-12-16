@@ -190,6 +190,8 @@ export interface MapCommands {
   promoteTokens(targets: MapToken[], name: string, init: string, hp: string): void;
   promoteBatchFor(token: MapToken): MapToken[];
   focusToken(id: string): void;
+  /** Remove the selected light, token or template (as Delete does). */
+  deleteSelected(): void;
 }
 
 let commands: Partial<MapCommands> = {};

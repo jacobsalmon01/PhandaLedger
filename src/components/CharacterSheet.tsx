@@ -12,7 +12,7 @@ import { WeaponsSection } from './sections/WeaponsSection';
 import { SpellsSection } from './sections/SpellsSection';
 import { InventorySection } from './sections/InventorySection';
 
-type Tab = 'stats' | 'combat' | 'spells' | 'character' | 'inventory';
+export type Tab = 'stats' | 'combat' | 'spells' | 'character' | 'inventory';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'stats', label: 'Stats' },
@@ -22,9 +22,12 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'inventory', label: 'Inventory' },
 ];
 
-export function CharacterSheet() {
+/** `tab` / `onTabChange` let a host keep the tab (the new DM screen keeps it per session). */
+export function CharacterSheet({ tab, onTabChange }: { tab?: Tab; onTabChange?: (t: Tab) => void } = {}) {
   const { selected, characters, updateSelected, transferItem } = useStore();
-  const [activeTab, setActiveTab] = useState<Tab>('stats');
+  const [ownTab, setOwnTab] = useState<Tab>('stats');
+  const activeTab = tab ?? ownTab;
+  const setActiveTab = onTabChange ?? setOwnTab;
 
   const resurrect = useCallback(() => {
     updateSelected((c) => ({

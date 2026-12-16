@@ -125,6 +125,11 @@ if (!isPlayerMode) {
   });
 }
 
+/** Current state outside React (event handlers that must not read a stale render). */
+export function getAppState(): AppState {
+  return state;
+}
+
 function getSnapshot(): AppState {
   return state;
 }

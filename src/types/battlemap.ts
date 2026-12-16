@@ -17,6 +17,7 @@ export interface MapToken {
   asleep?: boolean; // shown asleep (or lying) and never turns
   alert?: boolean;  // turns to the nearest party member it can see, even out of combat
   pinned?: boolean; // never turns (a chief on her throne)
+  elevation?: number; // feet above the floor beneath it: flying, levitating, or up on a ledge
 }
 
 /** Vector wall: a polyline in image-pixel coordinates that blocks light.

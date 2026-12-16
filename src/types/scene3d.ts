@@ -277,6 +277,48 @@ export function eyeHeightFt(size: number): number {
 }
 
 /**
+ * Average height in feet for a race: the base height plus the average roll on
+ * the 2014 Player's Handbook Random Height and Weight table (p. 121). Players
+ * choose their own heights; this is only the default. Unknown races get the
+ * human average.
+ */
+const RACE_HEIGHTS: Array<[RegExp, number]> = [
+  [/half[- ]?elf/, 4 + 9 / 12 + 9 / 12],       // 4'9" + 2d8  → 5'6"
+  [/half[- ]?orc/, 4 + 10 / 12 + 11 / 12],     // 4'10" + 2d10 → 5'9"
+  [/drow|dark elf/, 4 + 5 / 12 + 7 / 12],      // 4'5" + 2d6  → 5'0"
+  [/elf/, 4 + 6 / 12 + 11 / 12],               // 4'6" + 2d10 → 5'5" (high and wood)
+  [/mountain dwarf/, 4 + 5 / 12],              // 4'0" + 2d4  → 4'5"
+  [/dwarf/, 3 + 8 / 12 + 5 / 12],              // 3'8" + 2d4  → 4'1" (hill)
+  [/halfling/, 2 + 7 / 12 + 5 / 12],           // 2'7" + 2d4  → 3'0"
+  [/gnome/, 2 + 11 / 12 + 5 / 12],             // 2'11" + 2d4 → 3'4"
+  [/dragonborn/, 5 + 6 / 12 + 9 / 12],         // 5'6" + 2d8  → 6'3"
+  [/tiefling/, 4 + 9 / 12 + 9 / 12],           // 4'9" + 2d8  → 5'6"
+  [/human/, 4 + 8 / 12 + 11 / 12],             // 4'8" + 2d10 → 5'7"
+];
+export const DEFAULT_HEIGHT_FT = 4 + 8 / 12 + 11 / 12;
+
+export function raceHeightFt(race: string | undefined): number {
+  const r = (race ?? '').toLowerCase();
+  for (const [re, ft] of RACE_HEIGHTS) if (re.test(r)) return ft;
+  return DEFAULT_HEIGHT_FT;
+}
+
+/**
+ * How far above the floor a figure is drawn: its token's height setting, except
+ * that a creature that is down (0 HP, unconscious, prone) has fallen to the floor.
+ */
+export function figureLiftFt(token: Pick<MapToken, 'elevation'>, down = false): number {
+  if (down) return 0;
+  const e = token.elevation ?? 0;
+  return Number.isFinite(e) && e > 0 ? e : 0;
+}
+
+/** Eye level for a person of this height (eyes sit about 8% below the crown). */
+export function eyeHeightForHeightFt(heightFt: number): number {
+  return Math.max(1.2, heightFt * 0.92);
+}
+
+/**
  * Should a model part be ignored when choosing what a token stands on?
  * A term matches a whole word of the part's name, case-insensitively, so
  * "roof" excludes "roof", "U_roof" and "L_roof_dam" but not "roofless_floor".

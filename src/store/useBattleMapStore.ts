@@ -346,6 +346,30 @@ function _updateToken(id: string, updates: Partial<Omit<MapToken, 'id'>>) {
   emit();
 }
 
+/** Several token changes in one update, so players get one broadcast. */
+function _updateTokens(patches: Record<string, Partial<Omit<MapToken, 'id'>>>) {
+  if (Object.keys(patches).length === 0) return;
+  state = { ...state, tokens: state.tokens.map((t) => patches[t.id] ? { ...t, ...patches[t.id] } : t) };
+  persist();
+  if (!isPlayerMode) _broadcastMeta();
+  emit();
+}
+
+/** Remove several tokens at once; lights they carried stay where they were. */
+function _removeTokens(ids: string[]) {
+  const gone = new Set(ids);
+  const byId = new Map(state.tokens.filter((t) => gone.has(t.id)).map((t) => [t.id, t]));
+  if (byId.size === 0) return;
+  const lightSources = state.lightSources.map((ls) => {
+    const carrier = ls.attachedTokenId ? byId.get(ls.attachedTokenId) : undefined;
+    return carrier ? { ...ls, col: carrier.col, row: carrier.row, attachedTokenId: undefined } : ls;
+  });
+  state = { ...state, tokens: state.tokens.filter((t) => !gone.has(t.id)), lightSources };
+  persist();
+  if (!isPlayerMode) _broadcastMeta();
+  emit();
+}
+
 function _removeToken(id: string) {
   const removed = state.tokens.find((t) => t.id === id);
   const lightSources = state.lightSources.map((ls) => {
@@ -867,6 +891,8 @@ export function useBattleMapStore() {
     updateToken:      useCallback((id: string, u: Partial<Omit<MapToken, 'id'>>) => _updateToken(id, u), []),
     moveToken:        useCallback((id: string, col: number, row: number) => _moveToken(id, col, row), []),
     removeToken:      useCallback((id: string) => _removeToken(id), []),
+    updateTokens:     useCallback((p: Record<string, Partial<Omit<MapToken, 'id'>>>) => _updateTokens(p), []),
+    removeTokens:     useCallback((ids: string[]) => _removeTokens(ids), []),
     addTemplate:      useCallback((t: Omit<MapTemplate, 'id'>) => _addTemplate(t), []),
     updateTemplate:   useCallback((id: string, u: Partial<Omit<MapTemplate, 'id'>>) => _updateTemplate(id, u), []),
     removeTemplate:   useCallback((id: string) => _removeTemplate(id), []),

@@ -17,6 +17,9 @@ import {
   lineOfSight,
   tokenCells,
   visibleToPlayers,
+  raceHeightFt,
+  eyeHeightForHeightFt,
+  figureLiftFt,
 } from './scene3d';
 
 function starter() {
@@ -238,5 +241,38 @@ describe('visibility', () => {
     expect(visibleToPlayers({ col: 0, row: 0, size: 2 }, fog)).toBe(true);
     expect(visibleToPlayers({ col: 0, row: 0, size: 1, hidden: true }, { fogEnabled: false, fogRevealed: [] })).toBe(false);
     expect(visibleToPlayers({ col: 5, row: 5, size: 1 }, { fogEnabled: false, fogRevealed: [] })).toBe(true);
+  });
+});
+
+describe('race heights', () => {
+  const inches = (ft: number) => Math.round(ft * 12);
+  it('uses the PHB table averages for the party', () => {
+    expect(inches(raceHeightFt('Hill Dwarf'))).toBe(49);          // 4'1"
+    expect(inches(raceHeightFt('Lightfoot Halfling'))).toBe(36);  // 3'0"
+    expect(inches(raceHeightFt('Human'))).toBe(67);               // 5'7"
+    expect(inches(raceHeightFt('High Elf'))).toBe(65);            // 5'5"
+    expect(inches(raceHeightFt('Wood Elf'))).toBe(65);            // 5'5"
+  });
+  it('tells similar names apart and falls back to the human average', () => {
+    expect(inches(raceHeightFt('Half-Elf'))).toBe(66);
+    expect(inches(raceHeightFt('Drow'))).toBe(60);
+    expect(inches(raceHeightFt('Mountain Dwarf'))).toBe(53);
+    expect(inches(raceHeightFt(''))).toBe(67);
+    expect(inches(raceHeightFt('Warforged'))).toBe(67);
+  });
+  it('puts the eyes just under the crown', () => {
+    expect(eyeHeightForHeightFt(6)).toBeCloseTo(5.52);
+    expect(eyeHeightForHeightFt(3)).toBeCloseTo(2.76);
+  });
+});
+
+describe('figureLiftFt', () => {
+  it('lifts a flying token by its height setting', () => {
+    expect(figureLiftFt({ elevation: 30 })).toBe(30);
+    expect(figureLiftFt({})).toBe(0);
+    expect(figureLiftFt({ elevation: -5 })).toBe(0);
+  });
+  it('drops a downed creature to the floor', () => {
+    expect(figureLiftFt({ elevation: 30 }, true)).toBe(0);
   });
 });

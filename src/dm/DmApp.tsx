@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut,
 } from '@/components/ui/command';
 import { useStore } from '../store/useStore';
-import { loadBattleMapExport } from '../store/useBattleMapStore';
-import type { PartyExport } from '../utils/importExport';
-import { ImportExportControls } from '../components/ImportExportControls';
-import { ShareControls } from '../components/ShareControls';
 import { SpellCompendium } from '../components/SpellCompendium';
-import { PrintSheetsModal } from '../components/PrintSheetsModal';
 import { useDmPrefs, isTyping } from './prefs';
 import { shell, useShell } from './shellState';
 import { baseCommands, keyCommand, type DmCommand } from './commands';
@@ -20,6 +14,11 @@ import { MapPane } from './MapPane';
 import { CombatPanel } from './CombatPanel';
 import { Inspector } from './Inspector';
 import { Kbd } from './Kbd';
+import { DmDialog } from './kit';
+import { PartyDataDialog } from './tools/PartyDataDialog';
+import { PrintSheetsDialog } from './tools/PrintSheetsDialog';
+import { RestDialogs } from './tools/RestsPanel';
+import { ShareDialog } from './tools/ShareDialog';
 import { spellFromEntry } from './util';
 import type { SpellEntry } from '../data/spells';
 
@@ -47,23 +46,24 @@ function ShortcutsDialog({ commands }: { commands: DmCommand[] }) {
   const { dialog } = useShell();
   const withKeys = commands.filter((c) => c.keys);
   return (
-    <Dialog open={dialog === 'shortcuts'} onOpenChange={(o) => !o && shell.close()}>
-      <DialogContent className="sm:max-w-md" data-dm="shortcuts">
-        <DialogHeader>
-          <DialogTitle className="dm-head">Shortcuts</DialogTitle>
-          <DialogDescription>Single keys work whenever you are not typing in a field.</DialogDescription>
-        </DialogHeader>
-        <ul className="flex flex-col gap-1.5 text-sm">
-          {withKeys.map((c) => (
-            <li key={c.id} className="flex justify-between gap-3" data-dm="shortcut">
-              <span className="text-muted-foreground">{c.label}</span><Kbd>{c.keys}</Kbd>
-            </li>
-          ))}
-          <li className="flex justify-between gap-3" data-dm="shortcut"><span className="text-muted-foreground">Finish a wall line</span><Kbd>Enter</Kbd></li>
-          <li className="flex justify-between gap-3" data-dm="shortcut"><span className="text-muted-foreground">Change HP by 5 on the combat board</span><Kbd>Shift+click ±</Kbd></li>
-        </ul>
-      </DialogContent>
-    </Dialog>
+    <DmDialog
+      open={dialog === 'shortcuts'}
+      onOpenChange={(o) => !o && shell.close()}
+      title="Shortcuts"
+      description="Single keys work whenever you are not typing in a field."
+      className="w-[min(448px,calc(100vw-2rem))]"
+      data-dm="shortcuts"
+    >
+      <ul className="flex flex-col gap-1.5 text-sm">
+        {withKeys.map((c) => (
+          <li key={c.id} className="flex justify-between gap-3" data-dm="shortcut">
+            <span className="text-muted-foreground">{c.label}</span><Kbd>{c.keys}</Kbd>
+          </li>
+        ))}
+        <li className="flex justify-between gap-3" data-dm="shortcut"><span className="text-muted-foreground">Finish a wall line</span><Kbd>Enter</Kbd></li>
+        <li className="flex justify-between gap-3" data-dm="shortcut"><span className="text-muted-foreground">Change HP by 5 on the combat board</span><Kbd>Shift+click ±</Kbd></li>
+      </ul>
+    </DmDialog>
   );
 }
 
@@ -87,37 +87,6 @@ function Palette({ commands }: { commands: DmCommand[] }) {
         ))}
       </CommandList>
     </CommandDialog>
-  );
-}
-
-function PartyDataDialog() {
-  const { dialog } = useShell();
-  const { characters, selectedId, initiative, replaceParty } = useStore();
-  const onImport = useCallback((exported: PartyExport) => {
-    replaceParty(exported);
-    if (exported.battleMap) loadBattleMapExport(exported.battleMap);
-  }, [replaceParty]);
-  return (
-    <>
-      <Dialog open={dialog === 'party-data'} onOpenChange={(o) => !o && shell.close()}>
-        <DialogContent data-dm="party-data">
-          <DialogHeader>
-            <DialogTitle className="dm-head">Party data</DialogTitle>
-            <DialogDescription>Save the party (and the battle map) to a JSON file, or load one.</DialogDescription>
-          </DialogHeader>
-          <div className="dm-legacy-host"><ImportExportControls characters={characters} selectedId={selectedId} initiative={initiative} onImport={onImport} /></div>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={dialog === 'share'} onOpenChange={(o) => !o && shell.close()}>
-        <DialogContent data-dm="share">
-          <DialogHeader>
-            <DialogTitle className="dm-head">Share via link</DialogTitle>
-            <DialogDescription>A link that carries the whole party or one adventurer (portraits left out).</DialogDescription>
-          </DialogHeader>
-          <div className="dm-legacy-host ie-controls"><ShareControls /></div>
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }
 
@@ -184,7 +153,9 @@ export function DmApp() {
       <Palette commands={commands} />
       <PartyDataDialog />
       {dialog === 'compendium' && <Compendium />}
-      {dialog === 'print' && <div className="dm-legacy-host"><PrintSheetsModal characters={characters} onClose={() => shell.close()} /></div>}
+      <ShareDialog />
+      <RestDialogs />
+      {dialog === 'print' && <PrintSheetsDialog characters={characters} onClose={() => shell.close()} />}
     </div>
   );
 }

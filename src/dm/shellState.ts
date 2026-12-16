@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type DmDialog = null | 'shortcuts' | 'palette' | 'compendium' | 'print' | 'party-data' | 'share';
+export type DmDialog = null | 'shortcuts' | 'palette' | 'compendium' | 'print' | 'party-data' | 'share' | 'rest-short' | 'rest-long';
 export type SheetTab = 'stats' | 'combat' | 'spells' | 'character' | 'inventory';
 
 interface ShellState {

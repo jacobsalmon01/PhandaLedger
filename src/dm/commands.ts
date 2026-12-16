@@ -10,6 +10,12 @@ import { MODES, openMapMenu, pickMode } from './mapActions';
 import { setDmTheme } from './prefs';
 import { shell } from './shellState';
 import { nextTurn } from './turns';
+import { SR_MAX } from './tools/restRules';
+
+function selectedCharacter() {
+  const { characters, selectedId } = getAppState();
+  return characters.find((c) => c.id === selectedId);
+}
 
 export interface DmCommand {
   id: string;
@@ -62,6 +68,8 @@ export function baseCommands(ctx: { addCharacter: () => void }): DmCommand[] {
     { id: 'new', label: 'New adventurer', group: 'Party', run: () => { ctx.addCharacter(); shell.openSheet(); } },
     { id: 'party-data', label: 'Import / export party…', group: 'Party', run: () => shell.open('party-data') },
     { id: 'share', label: 'Share via link…', group: 'Party', run: () => shell.open('share') },
+    { id: 'short-rest', label: 'Short rest…', group: 'Party', run: () => shell.open('rest-short'), when: () => (selectedCharacter()?.shortRestsUsed ?? SR_MAX) < SR_MAX },
+    { id: 'long-rest', label: 'Long rest…', group: 'Party', run: () => shell.open('rest-long'), when: () => !!selectedCharacter() },
     { id: 'print', label: 'Print sheets…', group: 'Party', run: () => shell.open('print'), when: () => getAppState().characters.length > 0 },
     { id: 'compendium', label: 'Spell compendium…', group: 'Party', run: () => shell.open('compendium') },
     { id: 'clean', label: 'Look: Clean', group: 'Settings', run: () => setDmTheme('clean') },

@@ -39,6 +39,8 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
 
   // ── Upload a map image (modes are disabled until there is one) ──
   assert.equal(await page.locator('[data-dm-mode="fog"]').isDisabled(), true, 'modes wait for a map');
+  await page.locator('[data-dm="map-empty"]').waitFor();
+  await shotBoth(page, 'map-empty');
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 1400; c.height = 1050;
     const g = c.getContext('2d'); g.fillStyle = '#5b6b4a'; g.fillRect(0, 0, 1400, 1050);
@@ -100,27 +102,27 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   // ── Grid settings, from the Map menu ──
   await page.locator('[data-dm="map-menu"]').click();
   await page.getByRole('menuitem', { name: 'Grid settings…' }).click();
-  const grid = page.locator('.bm-grid-panel');
+  const grid = page.locator('[data-dm="grid-panel"]');
   await grid.waitFor();
-  await grid.getByLabel('Show Grid').uncheck();
+  await grid.getByLabel('Show grid').uncheck();
   assert.equal((await ms()).gridVisible, false, 'grid hidden');
-  await grid.getByLabel('Show Grid').check();
+  await grid.getByLabel('Show grid').check();
   const cell0 = (await ms()).gridCellSize;
   await grid.locator('input[type=range]').focus();
   await page.keyboard.press('ArrowRight');
   assert.equal((await ms()).gridCellSize, cell0 + 1, 'cell size');
   await page.keyboard.press('ArrowLeft');
-  const rows = grid.locator('.bm-grid-panel__row');
-  await rows.nth(2).getByRole('button', { name: '+' }).click();
-  await rows.nth(3).getByRole('button', { name: '+' }).click();
+  await grid.getByRole('button', { name: 'Increase offset X' }).click();
+  await grid.getByRole('button', { name: 'Increase offset Y' }).click();
   let m = await ms();
   assert.deepEqual([m.gridOffsetX, m.gridOffsetY], [1, 1], 'offsets');
-  await rows.nth(2).getByRole('button', { name: '−' }).click();
-  await rows.nth(3).getByRole('button', { name: '−' }).click();
+  await grid.getByRole('button', { name: 'Decrease offset X' }).click();
+  await grid.getByRole('button', { name: 'Decrease offset Y' }).click();
   await grid.locator('input[type=color]').fill('#ff0000');
   assert.equal((await ms()).gridColor, '#ff0000', 'grid colour');
   await shotBoth(page, 'map-grid');
   await page.keyboard.press('Escape');
+  await grid.waitFor({ state: 'detached' });
   await page.mouse.click(box.x + 5, box.y + 5);
 
   // ── Scenes: import (3D), list, load with confirm ──
@@ -135,22 +137,22 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   await addPanel.getByRole('button', { name: 'Add enemies' }).click();
   await page.keyboard.press('Escape');
   await page.locator('[data-dm="scene"]').click();
-  const sceneMenu = page.locator('.bm-scene-menu');
+  const sceneMenu = page.locator('[data-dm="scene-menu"]');
   await sceneMenu.waitFor();
-  const firstRow = sceneMenu.locator('.bm-scene-row').first();
-  assert.match(await firstRow.locator('.bm-scene-row__meta').innerText(), /^\d+ tokens · 3D · \w{3} \d+, /, 'row shows tokens, 3D, date');
+  const firstRow = sceneMenu.locator('[data-dm="scene-row"]').first();
+  assert.match(await firstRow.locator('[data-dm="scene-meta"]').innerText(), /^\d+ tokens · 3D · \w{3} \d+, /, 'row shows tokens, 3D, date');
   // Save as
   await sceneMenu.getByPlaceholder('Scene name…').fill('Check scene');
-  await sceneMenu.getByRole('button', { name: 'Save Current Scene' }).click();
-  const myRow = sceneMenu.locator('.bm-scene-row', { hasText: 'Check scene' });
+  await sceneMenu.getByRole('button', { name: 'Save scene' }).click();
+  const myRow = sceneMenu.locator('[data-dm="scene-row"]', { hasText: 'Check scene' });
   await myRow.waitFor();
-  assert.match(await myRow.locator('.bm-scene-row__meta').innerText(), /^\d+ tokens · 1 foe · 3D · /, 'saved row counts its foe');
+  assert.match(await myRow.locator('[data-dm="scene-meta"]').innerText(), /^\d+ tokens · 1 foe · 3D · /, 'saved row counts its foe');
   assert.match(await page.locator('[data-dm="scene"]').innerText(), /Check scene/, 'saving names the scene');
   // Rename
   await myRow.getByTitle('Rename').click();
-  await sceneMenu.locator('.bm-scene-row--renaming input').fill('Renamed scene');
+  await sceneMenu.locator('[data-dm="scene-row"][data-renaming] input').fill('Renamed scene');
   await sceneMenu.getByTitle('Save name').click();
-  const renamed = sceneMenu.locator('.bm-scene-row', { hasText: 'Renamed scene' });
+  const renamed = sceneMenu.locator('[data-dm="scene-row"]', { hasText: 'Renamed scene' });
   await renamed.waitFor();
   for (const w of [1500, 1440, 1280]) {
     await page.setViewportSize({ width: w, height: 950 });
@@ -163,7 +165,7 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   // Overwrite (asks first)
   await renamed.getByTitle('Overwrite with current map state').click();
   await renamed.getByRole('button', { name: 'Overwrite?' }).click();
-  await renamed.locator('.bm-scene-row__flash').waitFor();
+  await renamed.locator('[data-dm="scene-flash"]').waitFor();
   // Export the library
   const dl = page.waitForEvent('download');
   await sceneMenu.getByRole('button', { name: 'Export' }).click();
@@ -178,8 +180,10 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   await renamed.waitFor({ state: 'detached' });
   // Load asks first; Cancel keeps the map
   await firstRow.click();
-  const modal = page.locator('.lr-modal', { hasText: 'Load Scene' });
+  const modal = page.locator('[data-dm="load-scene-confirm"]');
   await modal.waitFor();
+  assert.match(await modal.innerText(), /Load “[^”]+”\?/, 'names the scene it will load');
+  await shotBoth(page, 'map-load-confirm');
   await modal.getByRole('button', { name: 'Cancel' }).click();
   assert.equal(await modal.count(), 0, 'cancel closes the confirm');
   await shotBoth(page, 'map-scene-menu');
@@ -189,11 +193,12 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
 
   // ── Add token menu: party (linked), enemy from the roster (size, hidden), custom ──
   await page.keyboard.press('t');
-  const addMenu = page.locator('.bm-add-menu').filter({ has: page.locator('.bm-add-menu__heading', { hasText: 'Custom' }) });
+  const addMenu = page.locator('[data-dm="add-token-menu"]');
   await addMenu.waitFor();
   const st0 = await appState(page);
   const pc = st0.characters[1];
-  await addMenu.locator('.bm-add-menu__party-item', { hasText: pc.name }).click();
+  const partyItem = addMenu.locator('[data-dm="add-party"] button', { hasText: pc.name });
+  await partyItem.click();
   let toks = (await ms()).tokens;
   const pcTok = toks.find((t) => t.characterId === pc.id);
   assert.ok(pcTok, 'party token linked to the character');
@@ -210,25 +215,26 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   pcTok.col = moved.col; pcTok.row = moved.row;
   await page.keyboard.press('t'); // placing a party member closes the menu
   await addMenu.waitFor();
-  assert.equal(await addMenu.locator('.bm-add-menu__party-item', { hasText: pc.name }).isDisabled(), true, 'placed party members are marked');
+  assert.equal(await partyItem.isDisabled(), true, 'placed party members are marked');
   const ghoul = st0.initiative.find((e) => e.name === 'Ghoul');
-  const ghoulRow = addMenu.locator('.bm-npc-row', { hasText: 'Ghoul' });
+  const ghoulRow = addMenu.locator('[data-dm="add-enemy"][data-name="Ghoul"]');
   await ghoulRow.getByTitle('Spawn options — size and visibility').click();
   await ghoulRow.getByRole('button', { name: 'Large' }).click();
-  await ghoulRow.getByRole('button', { name: 'Hidden' }).click();
+  await ghoulRow.getByLabel('Hidden from players').check();
+  await shotBoth(page, 'map-add-token');
   await ghoulRow.getByRole('button', { name: 'Place', exact: true }).click();
   toks = (await ms()).tokens;
   const gTok = toks.find((t) => t.initiativeEntryId === ghoul.id);
   assert.ok(gTok && gTok.size === 2 && gTok.hidden, 'enemy placed large and hidden, linked to its entry');
-  const custom = addMenu.locator('.bm-add-menu__custom');
-  await custom.locator('.bm-add-menu__count-btn', { hasText: '+' }).click();
-  await custom.locator('.bm-add-menu__count-btn', { hasText: '+' }).click();
+  const custom = addMenu.locator('[data-dm="add-custom"]');
+  await custom.getByRole('button', { name: 'Increase count' }).click();
+  await custom.getByRole('button', { name: 'Increase count' }).click();
   await custom.getByPlaceholder('Prefix (e.g. O)').fill('K');
-  await custom.locator('.bm-add-menu__swatch').nth(2).click();
-  const swatch = await custom.locator('.bm-add-menu__swatch').nth(2).evaluate((el) => getComputedStyle(el).backgroundColor);
+  await custom.locator('button[data-color]').nth(2).click();
+  const swatch = await custom.locator('button[data-color]').nth(2).evaluate((el) => getComputedStyle(el).backgroundColor);
   await custom.getByRole('button', { name: 'Tiny' }).click();
   await addMenu.getByLabel('Hidden from players').check();
-  await addMenu.getByRole('button', { name: 'Place 3 Tokens' }).click();
+  await addMenu.getByRole('button', { name: 'Place 3 tokens' }).click();
   toks = (await ms()).tokens;
   const ks = toks.filter((t) => /^K[123]$/.test(t.label));
   assert.equal(ks.length, 3, 'three numbered custom tokens');
@@ -240,13 +246,15 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
 
   // ── Spell area menu: shape, size, colour, place ──
   await page.keyboard.press('a');
-  const aoe = page.locator('.bm-add-menu').filter({ hasText: 'Place Template' });
+  const aoe = page.locator('[data-dm="aoe-menu"]');
   await aoe.waitFor();
   await aoe.getByTitle('Cone').click();
-  await aoe.locator('.bm-add-menu__ft-input').fill('30');
-  await aoe.locator('.bm-add-menu__ft-input').press('Enter');
-  await aoe.locator('.bm-add-menu__swatch').nth(1).click();
-  await aoe.getByRole('button', { name: 'Place Template' }).click();
+  await aoe.getByLabel('Size (ft)').fill('30');
+  await aoe.getByLabel('Size (ft)').press('Enter');
+  await aoe.locator('button[data-color]').nth(1).click();
+  await shotBoth(page, 'map-spell-area');
+  await aoe.getByRole('button', { name: 'Place spell area' }).click();
+  assert.equal(await aoe.count(), 0, 'placing closes the menu');
   let tpl = (await ms()).templates.at(-1);
   assert.deepEqual([tpl.type, tpl.size], ['cone', 30], 'template placed with shape and size');
 
@@ -353,52 +361,57 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   await page.keyboard.up('Shift');
   assert.equal(await walls(), w0 + 2, 'Shift+click erases a wall');
 
-  // ── Lighting panel: enable, default, brush, mask, size, outlines, flames, place ──
+  // ── Lighting: enable, default, brush, mask, size, outlines, flames, place ──
   await page.keyboard.press('l');
-  const lp = page.locator('.bm-light-panel');
-  await lp.waitFor(); // Light mode opens its panel
-  await lp.getByLabel('Enable Lighting').check();
+  const lo = page.locator('[data-dm="light-options"]');
+  await lo.waitFor(); // Light mode shows its options row
+  await lo.getByLabel('Lighting on').check();
   assert.equal((await ms()).lightingEnabled, true, 'lighting on');
-  await lp.locator('.bm-light-panel__ambient-btn', { hasText: 'Dim' }).click();
+  const lightsBtn = page.locator('[data-dm="light-panel-btn"]');
+  const lp = page.locator('[data-dm="light-panel"]');
+  await lightsBtn.click();
+  await lp.waitFor();
+  await lp.getByRole('group', { name: 'Map default light' }).getByRole('button', { name: 'Dim' }).click();
   assert.equal((await ms()).ambientLightDefault, 'dim', 'map default dim');
-  await lp.locator('.bm-light-panel__brush-btn', { hasText: 'Bright' }).click();
-  await lp.locator('.bm-light-panel__size input').fill('2');
-  await page.mouse.click(box2.x + 5, box2.y + box2.height - 5); // close the panel by clicking the map edge? keep painting below
-  if (await lp.count()) await page.locator('[data-dm="light-panel-btn"]').click();
+  await page.keyboard.press('Escape');
+  await lp.waitFor({ state: 'detached' });
+  assert.equal(await modeName(), 'Light mode', 'Esc closes the panel, not the mode');
+  const brush = lo.getByRole('group', { name: 'Light brush' });
+  await brush.getByRole('button', { name: 'Bright' }).click();
+  await lo.getByLabel('Light brush size (cells)').fill('2');
   const cells0 = (await ms()).ambientLightCells.length;
   const lpt = { x: box2.x + box2.width * 0.6, y: box2.y + box2.height * 0.3 };
   await drag(lpt, { x: lpt.x + cellPx * 3, y: lpt.y });
   const cells1 = (await ms()).ambientLightCells;
   assert.ok(cells1.length > cells0 && cells1.some((x) => x.endsWith(':bright')), 'paint bright');
-  await page.locator('[data-dm="light-panel-btn"]').click();
-  await lp.locator('.bm-light-panel__brush-btn', { hasText: 'Erase' }).click();
-  await page.locator('[data-dm="light-panel-btn"]').click();
+  await brush.getByRole('button', { name: 'Erase' }).click();
   await drag(lpt, { x: lpt.x + cellPx * 3, y: lpt.y });
   assert.ok((await ms()).ambientLightCells.length < cells1.length, 'erase resets cells');
-  await page.locator('[data-dm="light-panel-btn"]').click();
-  await lp.getByRole('button', { name: 'Wall Mask' }).click();
-  await page.locator('[data-dm="light-panel-btn"]').click();
+  await brush.getByRole('button', { name: 'Wall mask' }).click();
   await drag(lpt, { x: lpt.x, y: lpt.y + cellPx * 3 });
   assert.ok((await ms()).lightMaskCells.length > 0, 'wall mask painted');
-  await page.locator('[data-dm="light-panel-btn"]').click();
-  await lp.getByRole('button', { name: 'Wall Mask' }).click();
+  await brush.getByRole('button', { name: 'Bright' }).click();
+  assert.equal(await brush.getByRole('button', { name: 'Wall mask' }).getAttribute('aria-pressed'), 'false', 'back to painting light');
+  await lightsBtn.click();
+  await lp.waitFor();
   await lp.getByLabel('DM view').setChecked(true);
   await lp.getByLabel('Players & projector').setChecked(true);
   await lp.getByLabel('Animated flames').setChecked(true);
   m = await ms();
   assert.deepEqual([m.lightBordersDm, m.lightBordersPlayer, m.lightFlicker], [true, true, true], 'outlines and flames');
   const lights0 = m.lightSources.length;
-  await lp.locator('.bm-light-panel__preset', { hasText: 'Lantern' }).click();
-  await lp.locator('.bm-light-panel__attach select').selectOption(pcTok.id);
-  await lp.getByRole('button', { name: 'Place Light Source' }).click();
+  await lp.locator('[data-dm="light-preset"]', { hasText: 'Lantern' }).click();
+  await lp.getByLabel('Attach to token').selectOption(pcTok.id);
+  await lp.getByRole('button', { name: 'Place light' }).click();
   m = await ms();
   assert.equal(m.lightSources.length, lights0 + 1, 'light placed');
   assert.equal(m.lightSources.at(-1).attachedTokenId, pcTok.id, 'attached to the token');
-  await lp.locator('.bm-light-panel__preset', { hasText: 'Torch' }).click();
-  await lp.locator('.bm-light-panel__attach select').selectOption('');
-  await lp.getByRole('button', { name: 'Place Light Source' }).click();
+  await lp.locator('[data-dm="light-preset"]', { hasText: 'Torch' }).click();
+  await lp.getByLabel('Attach to token').selectOption('');
+  await lp.getByRole('button', { name: 'Place light' }).click();
   await shotBoth(page, 'map-lighting');
-  await page.locator('[data-dm="light-panel-btn"]').click();
+  await lightsBtn.click();
+  await lp.waitFor({ state: 'detached' });
   // Drag the loose torch, then Delete it
   const torch = (await ms()).lightSources.at(-1);
   const tEl = page.locator('.bm-light-source').last();
@@ -424,22 +437,24 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   await drag(c, { x: c.x + cellPx * 2, y: c.y });
   // the pending move is transient (never saved), so read the ghost and its readout
   const ghost = page.locator('.bm-token--ghost');
-  await page.locator('.bm-move-hud').waitFor();
+  await page.locator('[data-dm="move-hud"]').waitFor();
   assert.equal(await ghost.count(), 1, 'ghost move pending');
   assert.equal(await ghost.innerText(), pcTok.label, 'ghost of the dragged token');
-  assert.match(await page.locator('.bm-move-hud__used').innerText(), /^10$/, 'two squares = 10 ft');
+  assert.match(await page.locator('[data-dm="move-used"]').innerText(), /^10$/, 'two squares = 10 ft');
   await page.screenshot({ path: path.join(OUT, 'dm-map-ghost.png') });
+  await shotBoth(page, 'map-move');
+  assert.equal(await ghost.count(), 1, 'switching the look keeps the move pending');
   await page.keyboard.press('Escape');
   assert.equal(await ghost.count(), 0, 'Esc cancels');
   let now = (await ms()).tokens.find((t) => t.id === pcTok.id);
   assert.deepEqual([now.col, now.row], [start.col, start.row], 'token stays');
   c = await grabPc();
   await drag(c, { x: c.x + cellPx * 20, y: c.y });
-  const used = Number(await page.locator('.bm-move-hud__used').innerText());
-  const total = parseInt(await page.locator('.bm-move-hud__total').innerText(), 10);
+  const used = Number(await page.locator('[data-dm="move-used"]').innerText());
+  const total = parseInt(await page.locator('[data-dm="move-total"]').innerText(), 10);
   assert.equal(total, pc.speed || 30, 'speed from the sheet');
   assert.ok(used <= total && used > 0, `limited to speed (${used}/${total})`);
-  await page.locator('.bm-move-hud__btn--confirm').dispatchEvent('pointerdown');
+  await page.locator('[data-dm="move-confirm"]').dispatchEvent('pointerdown');
   await page.waitForTimeout(150);
   now = (await ms()).tokens.find((t) => t.id === pcTok.id);
   assert.ok(now.col - start.col > 0 && now.col - start.col <= total / 5, 'confirm moves, within speed');
@@ -489,6 +504,8 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   const t0 = await projT();
   await page.locator('[data-dm="projector"]').click();
   assert.match(await page.locator('[data-dm="mode-line"]').innerText(), /Adjusting the projector view/, 'mode line says so');
+  await page.locator('[data-dm="projector-indicator"]').waitFor();
+  await shotBoth(page, 'map-projector');
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await page.getByRole('button', { name: 'Zoom in' }).click();
   let t1 = t0;
@@ -501,14 +518,14 @@ await runCheck('dm-map', async ({ page, browser, port }) => {
   assert.equal(await page.locator('[data-dm="map-toolbar"] > button', { hasText: /Clear/ }).count(), 0, 'no clear button on the toolbar');
   await page.locator('[data-dm="map-menu"]').click();
   await page.getByRole('menuitem', { name: 'Clear map…' }).click();
-  const clear = page.locator('.lr-modal', { hasText: 'Clear Battle Map' });
+  const clear = page.locator('[data-dm="clear-confirm"]');
   await clear.waitFor();
   await shotBoth(page, 'map-clear');
-  await clear.locator('.lr-modal__btn--cancel').click();
+  await clear.getByRole('button', { name: 'Cancel' }).click();
   assert.equal(await page.locator('.bm-viewport img').count() > 0, true, 'cancel keeps the map');
   await page.locator('[data-dm="map-menu"]').click();
   await page.getByRole('menuitem', { name: 'Clear map…' }).click();
-  await clear.locator('.lr-modal__btn--confirm').click();
+  await clear.locator('[data-dm="clear-map"]').click();
   await page.waitForTimeout(300);
   m = await ms();
   assert.equal(await page.locator('.bm-viewport img').count(), 0, 'map cleared');

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Minus, Play, Plus, Skull, Tags, Trash2, UserPlus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Focus, Minus, Play, Plus, Skull, Tags, Trash2, UserPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -17,6 +17,7 @@ import { uuid } from '../utils/uuid';
 import { turnUnits, unitOf } from './combatGroups';
 import { nextTurn } from './turns';
 import { hpTone, tickCondition } from './util';
+import { Check, Chip, Field, ListRow, Meter, SectionTitle, TextInput } from './kit';
 
 function CondChips({ conditions, onTick }: { conditions: ConditionEntry[]; onTick: (name: string) => void }) {
   return (
@@ -27,12 +28,13 @@ function CondChips({ conditions, onTick }: { conditions: ConditionEntry[]; onTic
         const isExh = c.name.startsWith('Exhaustion ');
         const label = `${isExh ? `EXH${c.name.split(' ')[1]}` : def.abbr}${c.rounds !== undefined ? `·${c.rounds}` : ''}`;
         const title = c.rounds !== undefined ? `${c.name} (${c.rounds} rnd): click to tick a round` : c.name;
+        const tone = def.tier === 'danger' ? 'danger' : 'default';
         return c.rounds !== undefined ? (
-          <button key={c.name} className="rounded-full border border-border bg-secondary px-1.5 text-[10px] leading-4 hover:bg-accent" title={title} onClick={() => onTick(c.name)} data-dm="cond-chip">
-            {label}
+          <button key={c.name} type="button" title={title} onClick={() => onTick(c.name)} data-dm="cond-chip">
+            <Chip tone={tone} className="px-1.5 text-[10px] leading-4 tabular-nums hover:bg-accent">{label}</Chip>
           </button>
         ) : (
-          <span key={c.name} className="rounded-full border border-border bg-secondary px-1.5 text-[10px] leading-4" title={title} data-dm="cond-chip">{label}</span>
+          <Chip key={c.name} tone={tone} className="px-1.5 text-[10px] leading-4" title={title} data-dm="cond-chip">{label}</Chip>
         );
       })}
     </>
@@ -95,30 +97,26 @@ function Row({ entry, leaderId, ch, indent, active, selected, onSelect }: {
           />
         )}
         <span className="w-1 self-stretch rounded" style={{ background: isPc ? 'var(--primary)' : 'var(--danger)' }} />
-        <button className="flex min-w-0 flex-1 flex-col gap-0.5 text-left" onClick={onSelect} onDoubleClick={() => combatUi.setActiveId(leaderId)} title="Select on the map (double-click: make it their turn)">
+        <button type="button" className="flex min-w-0 flex-1 flex-col gap-1 text-left" onClick={onSelect} onDoubleClick={() => combatUi.setActiveId(leaderId)} title="Select on the map (double-click: make it their turn)">
           <span className="flex items-baseline gap-1.5">
             <span className="truncate font-semibold">{name}</span>
             {entry.type === 'npc' && down && <Skull className="size-3 flex-none text-danger" />}
-            {conc && <span className="truncate text-[11px] text-primary" data-dm="row-conc" title={`Concentrating: ${conc.name}`}>◎ {conc.name}</span>}
+            {conc && <span className="flex min-w-0 items-center gap-1 truncate text-[11px] text-primary" data-dm="row-conc" title={`Concentrating: ${conc.name}`}><Focus className="size-3 flex-none" />{conc.name}</span>}
           </span>
-          {tracked && (
-            <span className="h-1 overflow-hidden rounded bg-border">
-              <span className={cn('block h-full', hpTone(hp!, max!))} style={{ width: `${Math.max(0, Math.min(100, (hp! / max!) * 100))}%` }} />
-            </span>
-          )}
+          {tracked && <Meter value={hp!} max={max!} tone={hpTone(hp!, max!)} className="h-1" />}
         </button>
         {tracked ? (
           <span className="flex items-center gap-0.5">
-            <button className="rounded p-0.5 hover:bg-accent" aria-label={`${name} HP down (Shift: 5)`} onClick={(e) => step(e, -1)}><Minus className="size-3" /></button>
-            <span className="w-12 text-center text-xs tabular-nums" data-dm="row-hp">{down ? 'Down' : `${hp}/${max}`}</span>
-            <button className="rounded p-0.5 hover:bg-accent" aria-label={`${name} HP up (Shift: 5)`} onClick={(e) => step(e, 1)}><Plus className="size-3" /></button>
+            <button type="button" className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`${name} HP down (Shift: 5)`} title="HP −1 (Shift: −5)" onClick={(e) => step(e, -1)}><Minus className="size-3" /></button>
+            <span className={cn('w-12 text-center text-xs tabular-nums', down && 'text-muted-foreground')} data-dm="row-hp">{down ? 'Down' : `${hp}/${max}`}</span>
+            <button type="button" className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`${name} HP up (Shift: 5)`} title="HP +1 (Shift: +5)" onClick={(e) => step(e, 1)}><Plus className="size-3" /></button>
           </span>
         ) : <span className="w-[76px] text-center text-xs text-muted-foreground">no HP</span>}
         <span className="w-9 text-right text-[11px] text-muted-foreground group-focus-within:hidden group-hover:hidden">{isPc ? `AC ${calcEffectiveAC(ch!)}` : ''}</span>
         <span className="hidden items-center group-focus-within:flex group-hover:flex">
-          <button className="rounded p-1 hover:bg-accent" title="Conditions" onClick={() => setPicker((v) => !v)} aria-label={`Conditions for ${name}`} data-dm="row-cond-add"><Tags className="size-3" /></button>
-          <button className="rounded p-1 hover:bg-accent" aria-label={`Make it ${name}'s turn`} title="Make it their turn" onClick={() => combatUi.setActiveId(leaderId)} data-dm="row-activate"><Play className="size-3" /></button>
-          <button className="rounded p-1 hover:bg-destructive/20 hover:text-destructive" aria-label={`Remove ${name} from combat`} onClick={() => removeInitiativeEntry(entry.id)} data-dm="row-remove"><X className="size-3" /></button>
+          <button type="button" className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground" title="Conditions" onClick={() => setPicker((v) => !v)} aria-label={`Conditions for ${name}`} data-dm="row-cond-add"><Tags className="size-3" /></button>
+          <button type="button" className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Make it ${name}'s turn`} title="Make it their turn" onClick={() => combatUi.setActiveId(leaderId)} data-dm="row-activate"><Play className="size-3" /></button>
+          <button type="button" className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-destructive/15 hover:text-destructive" title="Remove from combat" aria-label={`Remove ${name} from combat`} onClick={() => removeInitiativeEntry(entry.id)} data-dm="row-remove"><X className="size-3" /></button>
         </span>
       </div>
       <div className="relative ml-[46px] flex flex-wrap items-center gap-1">
@@ -152,35 +150,42 @@ function AddCombatants() {
     }
     setName(''); setInit(''); setCount(''); setHp('');
   }
-  const field = 'rounded border border-input bg-background px-1.5 py-1 text-sm';
-
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" data-dm="combat-add"><UserPlus /> Add</Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80" data-dm="combat-add-panel">
-        <div className="flex flex-col gap-3 text-sm">
-          <div className="flex flex-col gap-1.5">
-            <span className="dm-head text-xs font-semibold text-muted-foreground">Party</span>
-            <Button size="sm" onClick={() => available.forEach(addPc)} disabled={available.length === 0} data-dm="add-all-pcs">Add all {available.length || ''} adventurers</Button>
-            <div className="flex flex-wrap gap-1">
-              {available.map((c) => (
-                <Button key={c.id} size="sm" variant="secondary" onClick={() => addPc(c)}>+ {c.name || 'Unnamed'}</Button>
-              ))}
-            </div>
+      <PopoverContent align="end" sideOffset={6} className="flex w-80 flex-col gap-3 p-3 text-sm shadow-xl" data-dm="combat-add-panel">
+        <section className="flex flex-col gap-1.5">
+          <SectionTitle
+            action={<Button size="sm" variant="outline" onClick={() => available.forEach(addPc)} disabled={available.length === 0} data-dm="add-all-pcs">Add all{available.length ? ` ${available.length}` : ''}</Button>}
+          >
+            Party
+          </SectionTitle>
+          {available.length === 0 && <p className="text-xs text-muted-foreground">Every adventurer is on the board.</p>}
+          <div className="flex flex-col gap-0.5">
+            {available.map((c) => (
+              <ListRow key={c.id} onClick={() => addPc(c)} aria-label={`Add ${c.name || 'Unnamed'} to combat`}>
+                <Plus className="size-3.5 text-muted-foreground" />
+                <span className="flex-1 truncate">{c.name || 'Unnamed'}</span>
+                <span className="text-xs text-muted-foreground">{c.class}</span>
+              </ListRow>
+            ))}
           </div>
-          <form className="flex flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); addReinforcements(); }} data-dm="reinforcements">
-            <span className="dm-head text-xs font-semibold text-muted-foreground">Reinforcements</span>
-            <input className={field} placeholder="Enemy name" aria-label="Enemy name" value={name} onChange={(e) => setName(e.target.value)} />
-            <div className="grid grid-cols-3 gap-1.5">
-              <label className="flex flex-col text-xs text-muted-foreground">Init<input className={field} type="number" aria-label="Initiative" value={init} onChange={(e) => setInit(e.target.value)} /></label>
-              <label className="flex flex-col text-xs text-muted-foreground">Count<input className={field} type="number" min={1} aria-label="Count" value={count} onChange={(e) => setCount(e.target.value)} /></label>
-              <label className="flex flex-col text-xs text-muted-foreground">Max HP<input className={field} type="number" aria-label="Max HP" value={hp} onChange={(e) => setHp(e.target.value)} /></label>
-            </div>
+        </section>
+        <form className="flex flex-col gap-2.5 border-t border-border pt-3" onSubmit={(e) => { e.preventDefault(); addReinforcements(); }} data-dm="reinforcements">
+          <SectionTitle>Enemies</SectionTitle>
+          <Field label="Name"><TextInput placeholder="Goblin" aria-label="Enemy name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <div className="grid grid-cols-3 gap-2">
+            <Field label="Initiative"><TextInput type="number" aria-label="Initiative" value={init} onChange={(e) => setInit(e.target.value)} /></Field>
+            <Field label="Count"><TextInput type="number" min={1} placeholder="1" aria-label="Count" value={count} onChange={(e) => setCount(e.target.value)} /></Field>
+            <Field label="Max HP"><TextInput type="number" placeholder="—" aria-label="Max HP" value={hp} onChange={(e) => setHp(e.target.value)} /></Field>
+          </div>
+          <p className="text-xs text-muted-foreground">Numbered automatically: Goblin 1, Goblin 2…</p>
+          <div className="flex justify-end">
             <Button size="sm" type="submit" disabled={!name.trim()}>Add enemies</Button>
-          </form>
-        </div>
+          </div>
+        </form>
       </PopoverContent>
     </Popover>
   );
@@ -208,25 +213,24 @@ export function CombatPanel() {
   return (
     <section className="flex min-h-0 flex-col border-b border-border" data-dm="combat">
       <div className="flex items-center gap-1.5 px-3 pt-3 pb-2 whitespace-nowrap">
-        <h2 className="dm-head min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Combat · Rd <span data-dm="combat-round">{round}</span></h2>
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Battle mode: party moves are limited to their speed and wait for confirmation">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={battleMode}
-            disabled={!mapLoaded}
-            onChange={(e) => { setMapUi({ battleMode: e.target.checked }); if (!e.target.checked) mapCommands.cancelMove(); }}
-            data-dm="battle-mode"
-          />
+        <SectionTitle className="min-w-0 flex-1 truncate">Combat · Round <span className="tabular-nums" data-dm="combat-round">{round}</span></SectionTitle>
+        <Check
+          className="text-xs text-muted-foreground"
+          title="Battle mode: party moves are limited to their speed and wait for confirmation"
+          checked={battleMode}
+          disabled={!mapLoaded}
+          onChange={(v) => { setMapUi({ battleMode: v }); if (!v) mapCommands.cancelMove(); }}
+          data-dm="battle-mode"
+        >
           Limit moves
-        </label>
+        </Check>
         <Button variant="ghost" size="icon-sm" aria-label="Previous turn" onClick={() => nextTurn(-1)} disabled={!initiative.length}><ChevronLeft /></Button>
         <Button variant="ghost" size="icon-sm" aria-label="Next turn" onClick={() => nextTurn(1)} disabled={!initiative.length}><ChevronRight /></Button>
         {hasDeadNpc && <Button variant="ghost" size="sm" onClick={() => clearDeadNpcs()} title="Remove enemies at 0 HP" data-dm="clear-dead" aria-label="Clear dead"><Trash2 /> Dead</Button>}
         <AddCombatants />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-dm="combat-list">
-        {units.length === 0 && <p className="px-1 pb-2 text-sm text-muted-foreground">No combatants. Add the party and enemies, or add tokens from the map.</p>}
+        {units.length === 0 && <p className="px-1 pb-2 text-sm text-muted-foreground">No one in combat yet. Use Add for the party and enemies, or add tokens from the map.</p>}
         {units.map((u) => (
           <div key={u.leaderId} data-dm={u.group ? 'combat-group' : undefined} className={cn(u.group && 'rounded-md', u.group && activeUnit === u && 'bg-primary/10')}>
             {u.group && (

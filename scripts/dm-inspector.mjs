@@ -120,7 +120,7 @@ await runCheck('dm-inspector', async ({ page }) => {
 
   // ── Party token: HP and conditions reach the character ──
   await page.locator('[data-dm="add-token"]').click();
-  await page.locator('.bm-add-menu__party-item').first().click();
+  await page.locator('[data-dm="add-token-menu"] [data-dm="add-party"] button').first().click();
   await page.keyboard.press('Escape');
   const pcTok = (await mapState(page)).tokens.find((t) => t.characterId);
   ids[pcTok.label] = pcTok.id;
@@ -191,7 +191,7 @@ await runCheck('dm-inspector', async ({ page }) => {
 
   // ── Spell template ──
   await page.locator('[data-dm="add-aoe"]').click();
-  await page.locator('.bm-add-menu__place-btn').click();
+  await page.locator('[data-dm="place-aoe"]').click();
   const tpl = page.locator('.bm-template').first();
   // the party token sits at the template's centre (both placed mid-view), so press near its edge
   const tb = await tpl.boundingBox();
@@ -202,7 +202,7 @@ await runCheck('dm-inspector', async ({ page }) => {
   await ti.getByLabel('Size (ft)').fill('30');
   const colours = ti.locator('button[aria-label^="Colour"]');
   await colours.nth(1).click();
-  const colour = (await colours.nth(1).getAttribute('aria-label')).replace('Colour ', '');
+  const colour = await colours.nth(1).getAttribute('data-color');
   await ti.getByLabel('Rotation (degrees)').focus();
   await page.keyboard.press('End');
   let t = (await mapState(page)).templates[0];

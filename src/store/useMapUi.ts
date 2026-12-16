@@ -12,9 +12,10 @@
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import type { SceneSummary } from './useBattleMapStore';
-import type { MapToken } from '../types/battlemap';
+import type { MapTemplate, MapToken } from '../types/battlemap';
+import type { Character } from '../types/character';
+import type { InitiativeEntry } from '../types/initiative';
 
-export type Anchor = { top: number; left: number } | null;
 export type LightBrush = 'bright' | 'dim' | 'dark' | 'erase';
 export type MapMode = 'select' | 'measure' | 'fog' | 'walls' | 'light';
 
@@ -24,11 +25,8 @@ export interface MapUiState {
   selectedTemplateId: string | null;
   selectedLightSourceId: string | null;
   showAddMenu: boolean;
-  tokenMenuAnchor: Anchor;
   showAoeMenu: boolean;
-  aoeMenuAnchor: Anchor;
   showSceneMenu: boolean;
-  sceneMenuAnchor: Anchor;
   confirmLoadScene: SceneSummary | null;
   measureMode: boolean;
   fogMode: boolean;
@@ -38,13 +36,11 @@ export interface MapUiState {
   lightBrushType: LightBrush;
   lightMaskMode: boolean;
   showLightPanel: boolean;
-  lightPanelAnchor: Anchor;
   wallDrawMode: boolean;
   wallSubMode: 'draw' | 'line';
   battleMode: boolean;
   showClearConfirm: boolean;
   showGridPanel: boolean;
-  gridPanelAnchor: Anchor;
   projectorControlMode: boolean;
   /** Mirrors of <BattleMap>'s view state, for display elsewhere (read-only here). */
   zoom: number;
@@ -59,11 +55,8 @@ const DEFAULTS: MapUiState = {
   selectedTemplateId: null,
   selectedLightSourceId: null,
   showAddMenu: false,
-  tokenMenuAnchor: null,
   showAoeMenu: false,
-  aoeMenuAnchor: null,
   showSceneMenu: false,
-  sceneMenuAnchor: null,
   confirmLoadScene: null,
   measureMode: false,
   fogMode: false,
@@ -73,13 +66,11 @@ const DEFAULTS: MapUiState = {
   lightBrushType: 'bright',
   lightMaskMode: false,
   showLightPanel: false,
-  lightPanelAnchor: null,
   wallDrawMode: false,
   wallSubMode: 'draw',
   battleMode: false,
   showClearConfirm: false,
   showGridPanel: false,
-  gridPanelAnchor: null,
   projectorControlMode: false,
   zoom: 1,
   mapLoaded: false,
@@ -182,6 +173,16 @@ export interface MapCommands {
   focusToken(id: string): void;
   /** Remove the selected light, token or template (as Delete does). */
   deleteSelected(): void;
+  /** Place things in the middle of the current view (the add-token, spell-area and light menus). */
+  addPartyToken(ch: Character): void;
+  addNpcToken(entry: InitiativeEntry, opts: { hidden: boolean; size: number }): void;
+  addCustomTokens(opts: { label: string; color: string; size: number; count: number; hidden: boolean }): void;
+  addTemplate(opts: { type: MapTemplate['type']; size: number; color: string }): void;
+  addLightSource(opts: { label: string; brightRadius: number; dimRadius: number; attachedTokenId?: string }): void;
+  /** Battle mode: accept the pending ghost move. */
+  confirmMove(): void;
+  /** Remove the map image, tokens, spell areas, fog and lights, and reset the view. */
+  clearMap(): void;
 }
 
 let commands: Partial<MapCommands> = {};

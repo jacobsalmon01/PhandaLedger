@@ -19,7 +19,7 @@ interface AppState {
 // ── Persistent store with subscribe/getSnapshot for useSyncExternalStore ──
 
 let state: AppState = { characters: [], selectedId: null, initiative: [] };
-let listeners = new Set<() => void>();
+const listeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((l) => l());
@@ -123,6 +123,11 @@ if (!isPlayerMode) {
     };
     emit();
   });
+}
+
+/** Current state outside React (event handlers that must not read a stale render). */
+export function getAppState(): AppState {
+  return state;
 }
 
 function getSnapshot(): AppState {

@@ -86,15 +86,14 @@ try {
   await dm.addInitScript((s) => { if (!localStorage.getItem('smoke-seeded')) { localStorage.setItem('phandaLedger_state', s); localStorage.setItem('smoke-seeded', '1'); } }, JSON.stringify(state));
   await dm.goto(`http://127.0.0.1:${PORT}/`);
   await dm.waitForTimeout(800);
-  await dm.getByText('Battle Map', { exact: true }).first().click();
-  await dm.getByText('Scenes & Import').click();
+  await dm.locator('[data-dm="scene"]').click();
   const chooser = dm.waitForEvent('filechooser');
   await dm.locator('[title^="Import scenes"]').click();
   await (await chooser).setFiles(file);
-  const row = dm.locator('.bm-scene-row').first();
+  const row = dm.locator('[data-dm="scene-row"]').first();
   await row.waitFor();
   await row.click();
-  const confirm = dm.getByRole('button', { name: 'Load Scene', exact: true });
+  const confirm = dm.locator('[data-dm="load-scene"]');
   for (let i = 0; i < 60 && !(await confirm.evaluate((el) => el === document.activeElement)); i++) await dm.keyboard.press('Tab');
   await dm.keyboard.press('Enter');
   await dm.waitForTimeout(2500);
@@ -158,7 +157,7 @@ try {
   }
 
   // DM starts combat on the combat board
-  await dm.locator('.cb-launch').click();
+  await dm.locator('[data-dm="combat-row"]').first().waitFor();
   await dm.waitForTimeout(400);
   await dm.keyboard.press('Space');
   // Wait until combat reaches the (background) player tab: Ogre 1 stops facing its placed way
@@ -184,11 +183,10 @@ try {
   await dm.getByTitle('End combat (keeps the roster)').click();
   for (let i = 0; i < 20 && !near((await facings())[id('Ogre 1')].deg, byLabel('Ogre 1').facing); i++) await player.waitForTimeout(400);
   await dm.locator('.bm-token', { hasText: 'Ogre 3' }).first().click({ force: true });
-  await dm.getByRole('button', { name: '3D figure' }).click();
-  await dm.locator('.bm-figure-menu').waitFor();
+  await dm.locator('[data-dm="inspector-figure"]').waitFor();
   await dm.screenshot({ path: path.join(OUT, 'creatures-dm-menu.png') });
-  assert.equal(await dm.locator('.bm-figure-menu select').inputValue(), 'ogre');
-  await dm.locator('.bm-figure-menu__dir', { hasText: /^S$/ }).click();
+  assert.equal(await dm.locator('[data-dm="inspector-figure"]').inputValue(), 'ogre');
+  await dm.locator('[data-dm="inspector-facing"] button', { hasText: /^S$/ }).click();
   // The player tab is in the background, so give the update a few seconds to land
   for (let i = 0; i < 20 && !near((await facings())[id('Ogre 3')].deg, 180); i++) await player.waitForTimeout(400);
   f = await facings();

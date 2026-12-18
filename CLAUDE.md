@@ -60,40 +60,38 @@ Screenshots are saved to `tmp/screenshots/` (gitignored). The `/screenshot` comm
 
 ```
 App
-├── PlayerBanner              — WS connection status (player mode only)
-├── Sidebar
-│   ├── Character roster      — portraits, HP, dead state, add/remove
-│   ├── ImportExportControls  — JSON file download/upload
-│   ├── ShareControls         — URL-encoded party share link
-│   ├── InitiativeTracker     — combat turn order (PCs + NPCs with HP)
-│   ├── DiceRoller            — d4–d100, advantage, skill checks
-│   ├── RestsSection          — short/long rest with HP distribution
-│   └── WatcherBadge          — live player count (admin mode)
-└── CharacterSheet            — 5-tab sheet (Stats, Combat, Spells, Character, Inventory)
-    ├── CharacterHeader        — portrait, name, conditions, AC/init/speed
-    ├── AbilityScoresSection   — scores, saves, skills
-    ├── HitPointsSection       — HP bar, damage/heal, death saves, concentration check
-    ├── DefenseSection         — armor, shield, initiative, AC calc
-    ├── SpellSlotsSection      — 9 levels, visual progress bars
-    ├── SpellsSection          — spell list, concentration tracking
-    ├── WeaponsSection         — weapon list with attack/damage
-    ├── InventorySection       — items, equipped modifiers, gold
-    ├── ResourcesSection       — custom tracked resources
-    └── SkillsSection          — 18 skills, passive perception
+├── PlayerView                — player mode (src/components/player/)
+├── BattleMap                 — projector mode (?projector=1)
+└── DmApp (src/dm/)           — the DM screen (localhost or ?dm=TOKEN)
+    ├── TopBar                — scene menu, round/turn, Next turn, watchers, projector,
+    │                           Clean/Classic, Tools menu, palette (Ctrl+K), shortcuts (?)
+    ├── PartyPanel            — party strip (opens the sheet), tools/RestsPanel, tools/DicePanel
+    ├── MapPane               — map toolbar (modes V M F W L, add token, spell area, Map menu),
+    │   │                       map/ModeOptions row, zoom; the character sheet opens over the map
+    │   ├── BattleMap          — the map itself, shared with the player and projector views;
+    │   │                       its DM menus and panels are in src/dm/map/
+    │   └── sheet/CharacterSheet — SheetHeader, HitPoints, tabs: StatsTab, Combat (Defense,
+    │                           Weapons), Spells (Spells, SpellSlots), CharacterTab, Inventory
+    ├── CombatPanel           — combat board, always visible (groups share a turn: combatGroups.ts)
+    └── Inspector             — the selected token, group, spell area or light
 ```
 
-Modals: `PortraitCropModal` (canvas drag/scroll crop), `ShortRestModal` (HP distribution), `DeathSavingThrowModal`, `ConcentrationCheckModal` (auto-triggered on damage while concentrating), `ConditionPicker`, `IncomingShareModal`.
+The map's UI state (selection, menus, modes, zoom, scene name) lives in `src/store/useMapUi.ts` so the DM screen can read and drive it; `BattleMap` registers `mapCommands` (zoom, fit, upload, fog, promote…) there. Keyboard shortcuts and palette actions are in `src/dm/commands.ts`. `docs/dm-overhaul.md` describes the DM screen; `docs/dm-parity.md` lists every DM feature with the Playwright check (`scripts/dm-*.mjs`) that proves it — run them after `npm run build` (`scripts/dm-check-all.sh` runs every gate).
+
+Every DM surface is built from `src/dm/kit.tsx` (fields, checks, segmented choices, steppers, chips, stats, meters, panels, `DmDialog`) following `docs/dm-design.md`. Every `shotBoth` screenshot in the checks runs `assertConsistent` (scripts/dm-lib.mjs), which fails on legacy classes, monospace text or Classic faces in Clean anywhere the DM can see.
+
+Dialogs (all `DmDialog`): sheet/DeathSaveDialog, sheet/ConcentrationCheckModal (auto-triggered on damage while concentrating), sheet/PortraitCropDialog, sheet/ConditionPicker, sheet/SpellCompendium, tools/ShortRestDialog, tools/PrintSheetsDialog, tools/PartyDataDialog, tools/ShareDialog, tools/IncomingShareDialog.
 
 `NumericInput` is a small reusable wrapper that allows clearing a number field while the user is mid-edit.
 
 ### Printed Character Sheets (Typst → PDF, in the browser)
 
-DM Tools → **Print Sheets** builds one duplex-ready PDF with a paper sheet per adventurer (front: stats, attacks, resources; back: spells, inventory, notes). The sheet is a **per-level snapshot**, not a per-session one: permanent values print (scores, max HP, slot counts, known spells, gold), and everything consumable (current HP, spent slots, used resources, conditions, death saves, inspiration, prepared-today) prints as empty boxes for pencil. No portrait. The DM's ledger stays the truth.
+Tools menu → **Print sheets…** builds one duplex-ready PDF with a paper sheet per adventurer (front: stats, attacks, resources; back: spells, inventory, notes). The sheet is a **per-level snapshot**, not a per-session one: permanent values print (scores, max HP, slot counts, known spells, gold), and everything consumable (current HP, spent slots, used resources, conditions, death saves, inspiration, prepared-today) prints as empty boxes for pencil. No portrait. The DM's ledger stays the truth.
 
 - `src/print/sheetData.ts` — pure `Character → SheetData` builder. All D&D math lives here (reuses `character.ts` helpers). Unit-tested in `sheetData.test.ts`.
 - `src/print/sheet.typ` — the Typst template. Reads `/data.json` (`{ paper, characters: SheetData[] }`). Black ink only, Cinzel + Gentium Book Plus. Every character uses an even number of pages so duplex fronts stay fronts: when a sheet runs to an odd count (long spell list), a ruled "Notes (continued)" page is added — never a blank page. The front page measures its two columns (`context` + `measure`) and fills to the bottom with ruled lines when they fit, else falls back to a flowing layout. Introspection decisions are made *before* `1fr` fills, otherwise the layout oscillates ("did not converge"). Must stay compatible with **Typst 0.13** — that is what the WASM engine embeds. `sheet.test.ts` compiles it with the local `typst` CLI when one is on PATH (skipped otherwise) and asserts no convergence warnings.
 - `src/print/typstPdf.ts` — lazy-loads `@myriaddreamin/typst.ts` + the WASM compiler (~11 MB gzipped, once per session), registers the bundled fonts in `src/print/fonts/` (`assets: false` — never fetch from the CDN), maps `data.json` into the shadow FS, returns PDF bytes.
-- `src/components/PrintSheetsModal.tsx` — picker, Letter/A4, preview `<iframe>`, download / open-in-tab.
+- `src/dm/tools/PrintSheetsDialog.tsx` — picker, Letter/A4, preview `<iframe>`, download / open-in-tab.
 
 The engine has no fallback fonts: any glyph outside Cinzel/Gentium prints as tofu, so the template uses text labels rather than symbol glyphs. Iterate on the design with `typst compile --root <dir> --font-path src/print/fonts --ignore-system-fonts` against a generated `data.json` — much faster than the browser loop.
 
@@ -106,6 +104,6 @@ The engine has no fallback fonts: any glyph outside Cinzel/Gentium prints as tof
 - **No external state library** — use the custom `useSyncExternalStore` store in `src/store/useStore.ts`.
 - **localStorage only** — portraits are stored as base64 data URLs; be mindful of storage limits when adding new data.
 - **No new backend** — do not add server-side code beyond `server/index.js` without discussing it first.
-- **Styling is hand-rolled CSS** — the 1st Edition AD&D aesthetic (Cinzel/Gentium fonts, gold/brown palette) is intentional. No CSS framework is used.
+- **Styling**: the player view and the projector (and the map content they share with the DM: image, grid, fog, light, tokens, spell areas) use the hand-written stylesheet in `src/styles/legacy.css` (1st Edition AD&D aesthetic: Cinzel/Gentium, gold/brown); do not add Tailwind classes there. Everything the DM alone sees (`src/dm/`) uses Tailwind v4 + shadcn/ui (`src/components/ui/`, Radix underneath) with Clean and Classic themes in `src/dm/dm.css`, which also maps the legacy CSS variables onto the theme so the shared map content follows it. Cascade layers keep them apart (`src/index.css`): Tailwind only scans `src/dm` and `src/components/ui`, and its reset applies only under `.dm-root`. After any CSS change, prove other screens are untouched: `npm run visual:capture -- before` / `after`, then `npm run visual:compare` (needs `SCENE_LIBRARY`).
 - **Player mode is read-only** — mutations must be guarded with `isPlayerMode` checks; the `.player-mode` body class hides edit controls via CSS.
 - **UUID generation** — use `src/utils/uuid.ts` (not `crypto.randomUUID()` directly); it has a fallback for plain HTTP (LAN IPs where secure context is unavailable).

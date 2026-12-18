@@ -93,20 +93,19 @@ try {
   dm.on('pageerror', (e) => errors.push('DM: ' + e.message));
   await dm.goto(`http://127.0.0.1:${PORT}/`);
   await dm.waitForTimeout(800);
-  await dm.getByText('Battle Map', { exact: true }).first().click();
 
   async function loadLibrary(file) {
-    const menu = dm.locator('[title^="Scenes —"]');
+    const menu = dm.locator('[data-dm="scene"]');
     if (await menu.count()) await menu.first().click();
-    else await dm.getByText('Scenes & Import').click();
+    else await dm.locator('[data-dm="empty-scenes"]').click();
     const chooser = dm.waitForEvent('filechooser');
     await dm.locator('[title^="Import scenes"]').click();
     await (await chooser).setFiles(file);
-    const row = dm.locator('.bm-scene-row').first();
+    const row = dm.locator('[data-dm="scene-row"]').first();
     await row.waitFor();
     assert.match(await row.textContent(), /3D/, 'scene row should show the 3D badge');
     await row.click();
-    const confirm = dm.getByRole('button', { name: 'Load Scene', exact: true });
+    const confirm = dm.locator('[data-dm="load-scene"]');
     for (let i = 0; i < 60 && !(await confirm.evaluate((el) => el === document.activeElement)); i++) await dm.keyboard.press('Tab');
     await dm.keyboard.press('Enter');
     await dm.waitForTimeout(1200);
